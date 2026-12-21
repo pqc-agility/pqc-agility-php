@@ -1,0 +1,101 @@
+<?php
+
+declare(strict_types=1);
+
+namespace PqcAgility\Tests;
+
+use PHPUnit\Framework\TestCase;
+use PqcAgility\Core;
+use PqcAgility\Engine;
+use PqcAgility\Library;
+
+/** The declarations match the C header; versions, errors, and handle rules work. */
+final class BindingTest extends TestCase
+{
+    use Support;
+
+    private static function rust(): string
+    {
+        return getenv('PQCA_RUST_DIR') ?: dirname(__DIR__) . '/rust';
+    }
+
+    public function testDeclarationsMatchTheHeader(): void
+    {
+        $header = file_get_contents(self::rust() . '/crates/pqc-agility-ffi/include/pqc_agility.h');
+        // Whole declarations, not only names: a changed parameter must fail here.
+        $declarations = static function (string $text): array {
+            $text = preg_replace(['~/\*.*?\*/~s', '~^\s*#.*$~m', '~\s+~'], ['', '', ' '], $text);
+            preg_match_all('~[^;{}"]*\bpqca_[a-z_]+\s*\([^)]*\)~', $text, $m);
+            $found = array_map(trim(...), $m[0]);
+            sort($found);
+            return $found;
+        };
+        self::assertCount(11, $declarations(Library::CDEF));
+        self::assertSame($declarations($header), $declarations(Library::CDEF));
+    }
+
+    public function testVersion(): void
+    {
+        self::assertMatchesRegularExpression('/^\d+\.\d+\.\d+/', Library::version());
+    }
+
+    public function testConfigurationErrors(): void
+    {
+        $this->assertReason('invalid_config', fn () => new Engine(['service_name' => 'x']));
+        $e = $this->assertReason('invalid_config', fn () => new Engine(
+            self::config('PQCA_UNSET', service_name: 'x', profile: 'production'),
+        ));
+        self::assertStringContainsString('development', $e->detail);
+    }
+
+    public function testSpecDeploymentExamples(): void
+    {
+        $files = glob(self::rust() . '/spec/interfaces/examples/deployment/invalid/*.json');
+        self::assertGreaterThanOrEqual(4, count($files));
+        foreach ($files as $file) {
+            $config = json_decode(file_get_contents($file), true, 512, JSON_THROW_ON_ERROR);
+            $this->assertReason('invalid_config', fn () => new Engine($config));
+        }
+    }
+
+    public function testHandlesCloseAndCannotBeSerialized(): void
+    {
+        $core = new Core(['config_version' => 1, 'profile' => 'development']);
+        self::assertSame(16, strlen($core->randomBytes(16)));
+        self::assertSame(['state' => 'open'], $core->__debugInfo());
+        $core->close();
+        $core->close();
+        $this->assertReason('closed', fn () => $core->randomBytes(16));
+        $this->expectException(\LogicException::class);
+        serialize($core);
+    }
+
+    public function testRequestsThatAreNotTextAreRefusedWithoutTheirContent(): void
+    {
+        $core = new Core(['config_version' => 1, 'profile' => 'development']);
+        $this->assertReason('invalid_request', fn () => $core->call("digest\0", []));
+        $e = $this->assertReason('invalid_request', fn () => $core->call('digest', ['algorithm' => "secret\xff"]));
+        self::assertStringNotContainsString('secret', $e->getMessage());
+        self::assertNull($e->getPrevious());
+        $this->assertReason('invalid_request', fn () => $core->call('no_such_operation'));
+    }
+
+    public function testSecretsStayOutOfStackTraces(): void
+    {
+        $core = new Core(['config_version' => 1, 'profile' => 'development']);
+        $e = $this->assertReason('algorithm_not_served', fn () => $core->sign('Ed25519', 'the-private-key', 'the-message'));
+        // Only this library's frames: the closure above is the test's own.
+        $frames = array_filter($e->getTrace(), static fn (array $f): bool => str_starts_with($f['class'] ?? '', 'PqcAgility\\')
+            && !str_contains($f['class'], '\\Tests\\'));
+        self::assertNotEmpty($frames);
+        $sensitive = 0;
+        array_walk_recursive($frames, static function (mixed $v) use (&$sensitive): void {
+            if (is_string($v)) {
+                self::assertStringNotContainsString('the-private-key', $v);
+                self::assertStringNotContainsString(base64_encode('the-private-key'), $v);
+            }
+            $sensitive += $v instanceof \SensitiveParameterValue ? 1 : 0;
+        });
+        self::assertGreaterThanOrEqual(ini_get('zend.exception_ignore_args') ? 0 : 3, $sensitive);
+    }
+}

@@ -1,0 +1,16 @@
+# LF on every platform.
+*.py    text eol=lf
+*.toml  text eol=lf
+*.md    text eol=lf
+*.yml   text eol=lf
+*.txt   text eol=lf
+.gitmodules text eol=lf
+
+*.php text eol=lf
+*.xml text eol=lf
+*.lock text eol=lf
+/tests export-ignore
+/rust export-ignore
+/.github export-ignore
+/phpunit.xml export-ignore
+/composer.lock export-ignore

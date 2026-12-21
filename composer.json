@@ -1,0 +1,31 @@
+{
+    "name": "pqc-agility/pqc-agility",
+    "description": "Post-quantum cryptographic agility for application data: protect fields, logs, files, and messages with algorithms chosen by policy",
+    "type": "library",
+    "license": "Apache-2.0",
+    "keywords": ["post-quantum", "pqc", "ml-kem", "ml-dsa", "encryption", "crypto-agility"],
+    "homepage": "https://pqcagility.dev",
+    "support": {
+        "issues": "https://github.com/pqc-agility/pqc-agility-php/issues",
+        "source": "https://github.com/pqc-agility/pqc-agility-php"
+    },
+    "require": {
+        "php": ">=8.3",
+        "ext-ffi": "*",
+        "ext-json": "*"
+    },
+    "require-dev": {
+        "phpunit/phpunit": "^12.4"
+    },
+    "autoload": {
+        "psr-4": { "PqcAgility\\": "src/" }
+    },
+    "autoload-dev": {
+        "psr-4": { "PqcAgility\\Tests\\": "tests/" }
+    },
+    "config": {
+        "platform": { "php": "8.3.0" },
+        "allow-plugins": false,
+        "sort-packages": true
+    }
+}

@@ -1,0 +1,104 @@
+<?php
+
+declare(strict_types=1);
+
+namespace PqcAgility;
+
+/**
+ * Loads the PQC Agility C library through PHP FFI.
+ *
+ * The declarations mirror `crates/pqc-agility-ffi/include/pqc_agility.h` of the Rust repository;
+ * a test checks that they declare the same functions.
+ *
+ * @internal
+ */
+final class Library
+{
+    public const OK = 0;
+
+    public const CDEF = <<<'C'
+        typedef struct pqca_engine pqca_engine;
+        typedef struct pqca_provisioning pqca_provisioning;
+        typedef struct pqca_core pqca_core;
+
+        const char *pqca_version(void);
+
+        int pqca_engine_open(const char *config_json, pqca_engine **out, char **error_json);
+        void pqca_engine_close(pqca_engine *engine);
+        int pqca_engine_call(const pqca_engine *engine, const char *operation, const char *request_json,
+                             char **response_json, char **error_json);
+
+        int pqca_provisioning_open(const char *config_json, pqca_provisioning **out, char **error_json);
+        void pqca_provisioning_close(pqca_provisioning *handle);
+        int pqca_provisioning_call(const pqca_provisioning *handle, const char *operation,
+                                   const char *request_json, char **response_json, char **error_json);
+
+        int pqca_core_open(const char *config_json, pqca_core **out, char **error_json);
+        void pqca_core_close(pqca_core *core);
+        int pqca_core_call(const pqca_core *core, const char *operation, const char *request_json,
+                           char **response_json, char **error_json);
+
+        void pqca_string_free(char *s);
+        C;
+
+    private static ?\FFI $ffi = null;
+
+    private function __construct()
+    {
+    }
+
+    /** The library version. */
+    public static function version(): string
+    {
+        return self::ffi()->pqca_version();
+    }
+
+    /** The loaded library (loaded once per process or thread). */
+    public static function ffi(): \FFI
+    {
+        return self::$ffi ??= \FFI::cdef(self::CDEF, self::locate());
+    }
+
+    /**
+     * Reads a string returned by the library, then has the library wipe and free it.
+     *
+     * @param \FFI\CData $slot a `char *[1]` output
+     */
+    public static function take(\FFI\CData $slot): ?string
+    {
+        if (\FFI::isNull($slot[0])) {
+            return null;
+        }
+        try {
+            return \FFI::string($slot[0]);
+        } finally {
+            self::ffi()->pqca_string_free($slot[0]);
+        }
+    }
+
+    /** `PQCA_LIBRARY` if set, else the copy bundled in this package's `lib` folder. */
+    private static function locate(): string
+    {
+        $explicit = getenv('PQCA_LIBRARY');
+        if (is_string($explicit) && $explicit !== '') {
+            // An absolute path only: a bare name would be searched for in system folders.
+            if (!preg_match('~^(/|[A-Za-z]:[\\\\/]|\\\\\\\\)~', $explicit) || !is_file($explicit)) {
+                throw new PqcaException('library_not_found', 'PQCA_LIBRARY is not the absolute path of a file');
+            }
+            return $explicit;
+        }
+        $name = match (PHP_OS_FAMILY) {
+            'Windows' => 'pqc_agility.dll',
+            'Darwin' => 'libpqc_agility.dylib',
+            default => 'libpqc_agility.so',
+        };
+        $bundled = dirname(__DIR__) . DIRECTORY_SEPARATOR . 'lib' . DIRECTORY_SEPARATOR . $name;
+        if (!is_file($bundled)) {
+            throw new PqcaException(
+                'library_not_found',
+                "set PQCA_LIBRARY to the path of {$name}, or place it in the package's lib folder",
+            );
+        }
+        return $bundled;
+    }
+}
