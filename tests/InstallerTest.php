@@ -73,9 +73,11 @@ final class InstallerTest extends TestCase
     {
         self::assertSame('x86_64-linux-gnu', Installer::platform('Linux', 'x86_64', 8, false));
         self::assertSame('aarch64-linux-gnu', Installer::platform('Linux', 'aarch64', 8, false));
+        self::assertSame('x86_64-linux-musl', Installer::platform('Linux', 'x86_64', 8, true));
+        self::assertSame('aarch64-linux-musl', Installer::platform('Linux', 'aarch64', 8, true));
         self::assertSame('aarch64-macos', Installer::platform('Darwin', 'arm64', 8));
         self::assertSame('x86_64-windows', Installer::platform('Windows', 'AMD64', 8));
-        foreach ([['Linux', 'x86_64', 8, true], ['Linux', 'riscv64', 8, false], ['Windows', 'AMD64', 4],
+        foreach ([['Linux', 'riscv64', 8, true], ['Linux', 'riscv64', 8, false], ['Windows', 'AMD64', 4],
             ['Windows', 'ARM64', 8], ['BSD', 'x86_64', 8]] as $arguments) {
             $this->assertReason('unsupported_platform', fn () => Installer::platform(...$arguments));
         }
@@ -88,7 +90,8 @@ final class InstallerTest extends TestCase
         $platforms = array_keys($native['sha256']);
         sort($platforms);
         self::assertSame(
-            ['aarch64-linux-gnu', 'aarch64-macos', 'x86_64-linux-gnu', 'x86_64-macos', 'x86_64-windows'],
+            ['aarch64-linux-gnu', 'aarch64-linux-musl', 'aarch64-macos',
+                'x86_64-linux-gnu', 'x86_64-linux-musl', 'x86_64-macos', 'x86_64-windows'],
             $platforms,
         );
         foreach ($native['sha256'] as $hash) {

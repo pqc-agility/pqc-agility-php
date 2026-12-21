@@ -49,7 +49,7 @@ Failures throw `PqcaException`, with a stable `reason` code and no secrets.
 ## Requirements
 
 - PHP 8.3 to 8.6, 64-bit, with the `ffi`, `json` and `zlib` extensions, and `openssl` for the download.
-- Linux with glibc 2.28 or later (x86-64, ARM64), macOS 11 on Apple silicon or 10.15 on Intel, or Windows (x86-64). Alpine Linux uses musl and is not supported: use a Debian-based PHP image.
+- Linux with glibc 2.28 or later, or with musl 1.2 such as Alpine (x86-64, ARM64), macOS 11 on Apple silicon or 10.15 on Intel, or Windows (x86-64).
 
 To use a library that you built yourself, set `PQCA_LIBRARY` to its absolute path.
 

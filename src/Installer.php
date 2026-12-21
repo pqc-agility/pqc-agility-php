@@ -46,15 +46,11 @@ final class Installer
             default => null,
         };
         $os = match ($family) {
-            'Linux' => 'linux-gnu',
+            'Linux' => ($musl ?? self::isMusl()) ? 'linux-musl' : 'linux-gnu',
             'Darwin' => 'macos',
             'Windows' => 'windows',
             default => null,
         };
-        if ($family === 'Linux' && ($musl ?? self::isMusl())) {
-            throw new PqcaException('unsupported_platform', 'this Linux uses musl (such as Alpine); the library needs '
-                . 'glibc 2.28 or later. Use a glibc-based image, or build the library and set PQCA_LIBRARY');
-        }
         if ($arch === null || $os === null || $intSize !== 8 || ($os === 'windows' && $arch !== 'x86_64')) {
             throw new PqcaException('unsupported_platform', "there is no library for {$family} {$machine}, "
                 . ($intSize * 8) . '-bit PHP; build it and set PQCA_LIBRARY');
@@ -140,6 +136,7 @@ final class Installer
         throw new PqcaException('invalid_archive', "the archive does not contain {$path}");
     }
 
+    /** Alpine Linux and others with musl instead of glibc. */
     private static function isMusl(): bool
     {
         return glob('/lib/ld-musl-*') && !glob('/lib*/ld-linux-*');

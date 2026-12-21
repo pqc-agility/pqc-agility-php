@@ -87,3 +87,28 @@ jobs:
           PQCA_TEST_PG_HOST: 127.0.0.1
           PQCA_TEST_PG_PORT: "15432"
           PQCA_TEST_PG_CA_FILE: /tmp/pg-tls/ca.crt
+
+  alpine:
+    name: Alpine Linux (musl), PHP 8.6, nginx and PHP-FPM
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - name: Build the library (the image of the Rust release workflow)
+        run: |
+          docker run --rm -e RUSTFLAGS="-C target-feature=-crt-static" -v "$PWD/rust":/work -w /work \
+            quay.io/pypa/musllinux_1_2_x86_64@sha256:2454dbb78e7ce3bc46ecdaf503d16b54cf01b334b2b445e1d323d8b86be48894 bash -euo pipefail -c '
+              curl --proto "=https" --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
+              . "$HOME/.cargo/env"
+              cargo build --locked -p pqc-agility-ffi'
+      - run: composer install --no-interaction --no-progress --ignore-platform-req=ext-ffi
+      - name: Tests
+        run: |
+          docker run --rm -v "$PWD":/app -w /app -e PQCA_LIBRARY=/app/rust/target/debug/libpqc_agility.so php:8.6-fpm-alpine sh -euc '
+            apk add -q --no-cache $PHPIZE_DEPS libffi-dev oniguruma-dev bash nginx curl procps
+            docker-php-ext-install -j4 ffi pcntl mbstring >/tmp/build.log 2>&1 || { cat /tmp/build.log; exit 1; }
+            php vendor/bin/phpunit --testdox
+            bash tests/web/fpm.sh /usr/local/sbin/php-fpm www-data'

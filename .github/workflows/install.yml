@@ -39,27 +39,26 @@ jobs:
           coverage: none
       - name: Install the exported package in a new application, then use it
         run: |
-          mkdir -p package app
-          git archive HEAD | tar -xf - -C package
-          test ! -e package/tests
-          cd app
-          cat > composer.json <<'J'
-          {
-              "repositories": [{"type": "path", "url": "../package", "options": {"symlink": false, "versions": {"pqc-agility/pqc-agility": "0.1.0-beta.2"}}}, {"packagist.org": false}],
-              "require": {"pqc-agility/pqc-agility": "^0.1@beta"},
-              "scripts": {"post-install-cmd": "pqca-install", "post-update-cmd": "pqca-install"}
-          }
-          J
-          composer update --no-interaction --no-progress
-          cat > use.php <<'P'
-          <?php
-          require 'vendor/autoload.php';
-          $native = json_decode(file_get_contents('vendor/pqc-agility/pqc-agility/native.json'), true);
-          echo PHP_OS_FAMILY, ' ', php_uname('m'), ' PHP ', PHP_VERSION, ', library ', PqcAgility\Library::version(), "\n";
-          $core = new PqcAgility\Core(['config_version' => 1, 'profile' => 'development']);
-          $k = $core->generateKey('X25519MLKEM768');
-          $e = $core->kemEncapsulate('X25519MLKEM768', $k['public']);
-          $same = $core->kemDecapsulate('X25519MLKEM768', $k['secret'], $e['ciphertext']) === $e['shared_secret'];
-          exit($same && str_contains(PqcAgility\Library::version(), substr($native['release'], 1)) ? 0 : 1);
-          P
-          php use.php
+          mkdir package && git archive HEAD | tar -xf - -C package
+          bash tests/install.sh
+
+  alpine:
+    name: Alpine Linux, ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - name: Install the exported package in a new application, then use it
+        run: |
+          mkdir package && git archive HEAD | tar -xf - -C package
+          docker run --rm -v "$PWD":/work -w /work -v "$(readlink -f "$(command -v composer)")":/usr/local/bin/composer:ro php:8.6-cli-alpine sh -euc '
+            apk add -q --no-cache $PHPIZE_DEPS libffi-dev bash
+            docker-php-ext-install -j4 ffi >/tmp/build.log 2>&1 || { cat /tmp/build.log; exit 1; }
+            export COMPOSER_ALLOW_SUPERUSER=1
+            bash tests/install.sh'

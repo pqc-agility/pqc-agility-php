@@ -12,7 +12,8 @@ gh release download "$release" -R "$repo" -p 'pqc-agility-c-*.tar.gz'
 {
   printf '{\n    "release": "%s",\n    "sha256": {\n' "$release"
   separator=
-  for platform in aarch64-linux-gnu aarch64-macos x86_64-linux-gnu x86_64-macos x86_64-windows; do
+  for platform in aarch64-linux-gnu aarch64-linux-musl aarch64-macos \
+    x86_64-linux-gnu x86_64-linux-musl x86_64-macos x86_64-windows; do
     file="pqc-agility-c-${release#v}-$platform.tar.gz"
     gh attestation verify "$file" -R "$repo" --source-ref "refs/tags/$release" >&2
     printf '%b        "%s": "%s"' "$separator" "$platform" "$(sha256sum "$file" | cut -d' ' -f1)"
