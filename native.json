@@ -1,0 +1,10 @@
+{
+    "release": "v0.1.0-beta.1",
+    "sha256": {
+        "aarch64-linux-gnu": "178614f64ca479ad5ccfa5f29598d9f41c431703c12fff68b380e043855090bc",
+        "aarch64-macos": "d29e1a53cf73f5ff417a65b31ed15061cc94c430d685db48443af07417b8a049",
+        "x86_64-linux-gnu": "82d4b2721f4e31c706b8b3b0d9ee595714d5fe7d45f7a7516b617fce1c10e0a5",
+        "x86_64-macos": "21bc893b5cea8176751029f4ddab1517f421e8dc91cda86b7a466ba6f0c651c1",
+        "x86_64-windows": "35ea334037b72eb9d2b6fbcd4751d67df5783193568d828b1efeb2dfe9ea9b22"
+    }
+}

@@ -4,7 +4,25 @@ Post-quantum cryptographic agility for application data in PHP: protect database
 
 This package implements the [PQC Agility specification](https://github.com/pqc-agility/spec) (Blueprint v8.2). Its cryptography and I/O come from the Rust core, [`pqc-agility-rust`](https://github.com/pqc-agility/pqc-agility-rust), through its C interface and PHP's FFI extension.
 
-**Status:** early development. Not yet on Packagist, and the native library is not bundled yet: build it from source as shown below.
+**Status:** a pre-release for evaluation. Interfaces and byte formats may change before 1.0.
+
+## Install
+
+```bash
+composer require pqc-agility/pqc-agility:^0.1@beta
+vendor/bin/pqca-install
+```
+
+The second command downloads the native library for your platform from the [signed release](https://github.com/pqc-agility/pqc-agility-rust/releases) of the Rust core, and checks its SHA-256 against the value in this package. Composer does not run commands of a dependency by itself, and removes the library when it updates the package. So add this to your application's `composer.json`:
+
+```json
+"scripts": {
+    "post-install-cmd": "pqca-install",
+    "post-update-cmd": "pqca-install"
+}
+```
+
+Without internet access, or behind a proxy: `vendor/bin/pqca-install --url` prints the address and SHA-256, and `--from <file>` installs the downloaded file.
 
 ## Example
 
@@ -30,8 +48,10 @@ Failures throw `PqcaException`, with a stable `reason` code and no secrets.
 
 ## Requirements
 
-- PHP 8.3 to 8.6, 64-bit, with the `ffi` and `json` extensions.
-- The native library. Set `PQCA_LIBRARY` to its absolute path, or place it in this package's `lib` folder.
+- PHP 8.3 to 8.6, 64-bit, with the `ffi`, `json` and `zlib` extensions, and `openssl` for the download.
+- Linux with glibc 2.28 or later (x86-64, ARM64), macOS 11 on Apple silicon or 10.15 on Intel, or Windows (x86-64). Alpine Linux uses musl and is not supported: use a Debian-based PHP image.
+
+To use a library that you built yourself, set `PQCA_LIBRARY` to its absolute path.
 
 ### Web servers
 

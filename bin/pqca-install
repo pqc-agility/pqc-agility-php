@@ -1,0 +1,45 @@
+#!/usr/bin/env php
+<?php
+
+/**
+ * Downloads the native library for this platform, checks its SHA-256 against the value in this
+ * package, and places it in the package's `lib` folder.
+ *
+ *     vendor/bin/pqca-install                  download and install
+ *     vendor/bin/pqca-install --from <file>    install an archive downloaded another way
+ *     vendor/bin/pqca-install --url            print the address and SHA-256, and do nothing
+ */
+
+declare(strict_types=1);
+
+use PqcAgility\Installer;
+use PqcAgility\PqcaException;
+
+foreach (['PqcaException', 'Library', 'Installer'] as $class) {
+    require_once __DIR__ . "/../src/{$class}.php";
+}
+
+$arguments = array_slice($_SERVER['argv'], 1);
+try {
+    $installer = Installer::ofPackage();
+    $platform = Installer::platform();
+    if ($arguments === ['--url']) {
+        $native = json_decode((string) file_get_contents(__DIR__ . '/../native.json'), true);
+        echo $installer->url($platform), "\n", $native['sha256'][$platform], "\n";
+        exit(0);
+    }
+    if ($arguments === []) {
+        echo 'pqca-install: downloading ', $installer->url($platform), "\n";
+        $archive = $installer->download($platform);
+    } elseif (count($arguments) === 2 && $arguments[0] === '--from' && is_file($arguments[1])) {
+        $archive = (string) file_get_contents($arguments[1]);
+    } else {
+        fwrite(STDERR, "usage: pqca-install [--from <file> | --url]\n");
+        exit(2);
+    }
+    $path = $installer->install($platform, $archive);
+    echo "pqca-install: SHA-256 checked, installed {$path}\n";
+} catch (PqcaException $e) {
+    fwrite(STDERR, "pqca-install: {$e->reason}: {$e->detail}\n");
+    exit(1);
+}

@@ -28,11 +28,13 @@ that disable documented safeguards.
 
 * The package loads one native library through FFI, only from an absolute path; the declarations
   are compared with the C header in CI.
+* `pqca-install` unpacks an archive only if its SHA-256 is the one in this package. Those values are
+  set after verifying the archives' signed build provenance (`tools/update-native.sh`).
 * It works with PHP's default `ffi.enable=preload`, so the rest of an application need not be
   allowed to use FFI.
 * Arguments that carry plaintext or keys are marked `#[\SensitiveParameter]`, so PHP leaves them out
   of stack traces.
 * Development dependencies are locked to versions at least two weeks old. There are no runtime
-  dependencies besides PHP and its `ffi` and `json` extensions.
+  dependencies besides PHP and its extensions.
 * PHP cannot reliably wipe strings: opened plaintext is returned as a string, so keep its lifetime
   short. The library wipes its own copies, including parsed requests.

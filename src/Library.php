@@ -76,6 +76,16 @@ final class Library
         }
     }
 
+    /** The library's file name on an operating system. */
+    public static function fileName(string $family = PHP_OS_FAMILY): string
+    {
+        return match ($family) {
+            'Windows' => 'pqc_agility.dll',
+            'Darwin' => 'libpqc_agility.dylib',
+            default => 'libpqc_agility.so',
+        };
+    }
+
     /** `PQCA_LIBRARY` if set, else the copy bundled in this package's `lib` folder. */
     private static function locate(): string
     {
@@ -87,16 +97,12 @@ final class Library
             }
             return $explicit;
         }
-        $name = match (PHP_OS_FAMILY) {
-            'Windows' => 'pqc_agility.dll',
-            'Darwin' => 'libpqc_agility.dylib',
-            default => 'libpqc_agility.so',
-        };
+        $name = self::fileName();
         $bundled = dirname(__DIR__) . DIRECTORY_SEPARATOR . 'lib' . DIRECTORY_SEPARATOR . $name;
         if (!is_file($bundled)) {
             throw new PqcaException(
                 'library_not_found',
-                "set PQCA_LIBRARY to the path of {$name}, or place it in the package's lib folder",
+                "run vendor/bin/pqca-install, or set PQCA_LIBRARY to the path of {$name}",
             );
         }
         return $bundled;

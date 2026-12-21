@@ -50,7 +50,7 @@ jobs:
       - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
           php-version: ${{ matrix.php }}
-          extensions: ffi, json, mbstring, pcntl, posix, opcache
+          extensions: ffi, json, zlib, mbstring, pcntl, posix, opcache
           coverage: none
       - name: Start PostgreSQL 19 (TLS) and load the schema, policy pack, and test users
         run: |

@@ -9,8 +9,15 @@
 *.php text eol=lf
 *.xml text eol=lf
 *.lock text eol=lf
+*.json text eol=lf
+*.sh  text eol=lf
+/bin/* text eol=lf
 /tests export-ignore
 /rust export-ignore
+/tools export-ignore
+/.gitmodules export-ignore
+/.gitattributes export-ignore
+/.gitignore export-ignore
 /.github export-ignore
 /phpunit.xml export-ignore
 /composer.lock export-ignore
