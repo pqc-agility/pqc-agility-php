@@ -45,7 +45,7 @@ jobs:
           cd app
           cat > composer.json <<'J'
           {
-              "repositories": [{"type": "path", "url": "../package", "options": {"symlink": false, "versions": {"pqc-agility/pqc-agility": "0.1.0-beta.1"}}}, {"packagist.org": false}],
+              "repositories": [{"type": "path", "url": "../package", "options": {"symlink": false, "versions": {"pqc-agility/pqc-agility": "0.1.0-beta.2"}}}, {"packagist.org": false}],
               "require": {"pqc-agility/pqc-agility": "^0.1@beta"},
               "scripts": {"post-install-cmd": "pqca-install", "post-update-cmd": "pqca-install"}
           }

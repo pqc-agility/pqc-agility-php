@@ -1,0 +1,49 @@
+name: release
+
+# Publishes a version: pushing the tag v<version> from a commit on main whose CI passed. Packagist
+# reads the tag itself; this checks it and creates the GitHub release. The version is the one of the
+# Rust core that native.json and the submodule name.
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 0
+          submodules: true
+          persist-credentials: false
+      - name: The tag, native.json, and the pinned Rust core name one version; the commit is on main
+        run: |
+          [ "$(jq -r .release native.json)" = "$GITHUB_REF_NAME" ] || { echo "native.json names another release"; exit 1; }
+          rust=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"$/\1/p' rust/Cargo.toml)
+          [ "v$rust" = "$GITHUB_REF_NAME" ] || { echo "the pinned Rust core is $rust"; exit 1; }
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "tagged commit is not on main"; exit 1; }
+      - name: CI and the install check passed for this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for wf in ci install; do
+            c=$(gh run list -R "$GITHUB_REPOSITORY" --workflow "$wf" --commit "$GITHUB_SHA" \
+                  --json conclusion -q '[.[] | select(.conclusion == "success")] | length')
+            [ "${c:-0}" -ge 1 ] || { echo "workflow $wf has no successful run for $GITHUB_SHA"; exit 1; }
+          done
+      - name: GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          pre=$(case "$GITHUB_REF_NAME" in *-*) echo --prerelease;; esac)
+          gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --verify-tag $pre \
+            --title "PQC Agility for PHP $GITHUB_REF_NAME" \
+            --notes "On Packagist as pqc-agility/pqc-agility. After installing it, run vendor/bin/pqca-install to get the signed native library."
