@@ -83,3 +83,5 @@ Tests that need PostgreSQL are skipped unless `PQCA_TEST_PG_HOST` and `PQCA_TEST
 ## Security
 
 See [SECURITY.md](SECURITY.md). Licence: Apache-2.0.
+
+Built by a person with AI: see [who is behind it](https://pqcagility.dev/about/#who-is-behind-it).
