@@ -52,6 +52,8 @@ jobs:
           php-version: ${{ matrix.php }}
           extensions: ffi, json, zlib, mbstring, pcntl, posix, opcache
           coverage: none
+        env:
+          fpm: true
       - name: Start PostgreSQL 19 (TLS) and load the schema, policy pack, and test users
         run: |
           PW=$(openssl rand -hex 16)
@@ -76,3 +78,12 @@ jobs:
         run: bash tests/web/run.sh "$USER"
         env:
           PQCA_LIBRARY: /tmp/library/libpqc_agility.so
+      - name: nginx and PHP-FPM
+        run: |
+          command -v nginx >/dev/null || { sudo apt-get update -q && sudo apt-get install -qy nginx-light; }
+          bash tests/web/fpm.sh "$(command -v php-fpm${{ matrix.php }} || echo /usr/sbin/php-fpm${{ matrix.php }})" "$USER"
+        env:
+          PQCA_LIBRARY: /tmp/library/libpqc_agility.so
+          PQCA_TEST_PG_HOST: 127.0.0.1
+          PQCA_TEST_PG_PORT: "15432"
+          PQCA_TEST_PG_CA_FILE: /tmp/pg-tls/ca.crt
