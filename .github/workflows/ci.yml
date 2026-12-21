@@ -37,7 +37,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        php: ["8.3", "8.5"]
+        php: ["8.3", "8.4", "8.5", "8.6"]
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
@@ -50,7 +50,7 @@ jobs:
       - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
           php-version: ${{ matrix.php }}
-          extensions: ffi, json, pcntl, posix, opcache
+          extensions: ffi, json, mbstring, pcntl, posix, opcache
           coverage: none
       - name: Start PostgreSQL 19 (TLS) and load the schema, policy pack, and test users
         run: |

@@ -30,7 +30,7 @@ Failures throw `PqcaException`, with a stable `reason` code and no secrets.
 
 ## Requirements
 
-- PHP 8.3 or later, 64-bit, with the `ffi` and `json` extensions.
+- PHP 8.3 to 8.6, 64-bit, with the `ffi` and `json` extensions.
 - The native library. Set `PQCA_LIBRARY` to its absolute path, or place it in this package's `lib` folder.
 
 ### Web servers
