@@ -137,7 +137,7 @@ jobs:
       - name: This package and Workerman in one autoloader
         run: |
           mkdir /tmp/server && cd /tmp/server
-          echo '{"autoload": {"psr-4": {"PqcAgility\\\\": "/app/src/"}}, "require": {"workerman/workerman": "5.2.4", "workerman/coroutine": "1.1.7"}}' > composer.json
+          echo '{"autoload": {"psr-4": {"PqcAgility\\": "/app/src/"}}, "require": {"workerman/workerman": "5.2.4", "workerman/coroutine": "1.1.7"}}' > composer.json
           composer install --no-interaction --no-progress --ignore-platform-reqs
       - name: 2000 requests, 16 at a time
         run: |

@@ -11,6 +11,7 @@
 *.lock text eol=lf
 *.json text eol=lf
 *.sh  text eol=lf
+Caddyfile text eol=lf
 /bin/* text eol=lf
 /tests export-ignore
 /rust export-ignore
