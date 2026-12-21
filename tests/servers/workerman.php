@@ -6,6 +6,7 @@ declare(strict_types=1);
 
 use PqcAgility\Core;
 use Workerman\Connection\TcpConnection;
+use Workerman\Protocols\Http\Request;
 use Workerman\Worker;
 
 require getenv('PQCA_AUTOLOAD');
@@ -19,8 +20,10 @@ $server->count = 4;
 $server->onWorkerStart = static function (Worker $worker): void {
     $worker->core = new Core(PQCA_CONFIG);
 };
-$server->onMessage = static function (TcpConnection $connection) use ($server, $inherited): void {
-    $connection->send(pqca_answer($server->core, $inherited));
+$server->onMessage = static function (TcpConnection $connection, Request $request) use ($server, $inherited): void {
+    $connection->send($request->queryString() === 'engine'
+        ? pqca_engine_answer()
+        : pqca_answer($server->core, $inherited));
 };
 Worker::$pidFile = sys_get_temp_dir() . '/pqca-workerman.pid';
 Worker::$logFile = sys_get_temp_dir() . '/pqca-workerman.log';

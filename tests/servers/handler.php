@@ -8,9 +8,29 @@
 declare(strict_types=1);
 
 use PqcAgility\Core;
+use PqcAgility\Engine;
 use PqcAgility\PqcaException;
 
 const PQCA_CONFIG = ['config_version' => 1, 'profile' => 'development'];
+
+/** One engine per process or thread, with the settings of tests/web/setup.php. */
+function pqca_engine_answer(): string
+{
+    static $engine = null;
+    static $worker = null;
+    $engine ??= new Engine(json_decode(base64_decode(getenv('PQCA_WEB_CONFIG')), true));
+    $worker ??= getmypid() . '-' . bin2hex(random_bytes(4));
+    $start = hrtime(true);
+    try {
+        $row = [bin2hex(random_bytes(8))];
+        $email = 'user' . random_int(1, 1_000_000) . '@example.com';
+        $stored = $engine->protectField('customers', 'email', $row, $email, getenv('PQCA_WEB_ORG'));
+        $result = $engine->openField('customers', 'email', $row, $stored) === $email ? 'ok' : 'failed';
+    } catch (PqcaException $e) {
+        $result = 'error ' . $e->getMessage();
+    }
+    return sprintf("%s worker=%s ms=%.1f\n", $result, $worker, (hrtime(true) - $start) / 1e6);
+}
 
 function pqca_answer(Core $core, ?Core $inherited = null): string
 {

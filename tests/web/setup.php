@@ -1,10 +1,13 @@
 <?php
 
-/** Creates a tenant, key, and field policy for tests/web/fpm.sh; prints PHP-FPM pool settings. */
+/**
+ * Creates a tenant, key, and field policy for tests/web/fpm.sh and tests/servers/run.sh. Prints the
+ * environment of the requests: as PHP-FPM pool settings, or with the argument `shell` as exports.
+ */
 
 declare(strict_types=1);
 
-require __DIR__ . '/../../vendor/autoload.php';
+require getenv('PQCA_AUTOLOAD') ?: __DIR__ . '/../../vendor/autoload.php';
 
 use PqcAgility\Provisioning;
 
@@ -29,7 +32,9 @@ $web = new class () {
         putenv('PQCA_WEB_CONFIG=' . base64_encode(json_encode(self::config('PQCA_WEB_RT', service_name: $service))));
         foreach (getenv() as $name => $value) {
             if (str_starts_with($name, 'PQCA_WEB_')) {
-                echo "env[{$name}] = \"{$value}\"\n";
+                echo in_array('shell', $_SERVER['argv'], true)
+                    ? 'export ' . $name . '=' . escapeshellarg($value) . "\n"
+                    : "env[{$name}] = \"{$value}\"\n";
             }
         }
     }
