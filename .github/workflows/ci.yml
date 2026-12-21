@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -112,3 +113,34 @@ jobs:
             docker-php-ext-install -j4 ffi pcntl mbstring >/tmp/build.log 2>&1 || { cat /tmp/build.log; exit 1; }
             php vendor/bin/phpunit --testdox
             bash tests/web/fpm.sh /usr/local/sbin/php-fpm www-data'
+
+  servers:
+    name: ${{ matrix.server }}
+    needs: library
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { server: workerman, image: "php:8.6-cli" }
+          - { server: swoole, image: "phpswoole/swoole:6.3-php8.5" }
+          - { server: frankenphp, image: "dunglas/frankenphp:1.14.2-php8.6" }
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: library
+          path: /tmp/library
+      - name: This package and Workerman in one autoloader
+        run: |
+          mkdir /tmp/server && cd /tmp/server
+          echo '{"autoload": {"psr-4": {"PqcAgility\\\\": "/app/src/"}}, "require": {"workerman/workerman": "5.2.4", "workerman/coroutine": "1.1.7"}}' > composer.json
+          composer install --no-interaction --no-progress --ignore-platform-reqs
+      - name: 2000 requests, 16 at a time
+        run: |
+          docker run --rm --entrypoint bash -v "$PWD":/app:ro -v /tmp/library:/library:ro -v /tmp/server/vendor:/server/vendor:ro \
+            -e PQCA_LIBRARY=/library/libpqc_agility.so -e PQCA_AUTOLOAD=/server/vendor/autoload.php \
+            "${{ matrix.image }}" /app/tests/servers/run.sh "${{ matrix.server }}"

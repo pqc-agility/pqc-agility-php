@@ -62,17 +62,20 @@ final class Library
     /**
      * Reads a string returned by the library, then has the library wipe and free it.
      *
-     * @param \FFI\CData $slot a `char *[1]` output
+     * Outputs are plain pointers passed with `FFI::addr()`: reading an element of a new `char *[1]`
+     * leaks its type in PHP's FFI (seen in 8.5 and 8.6), which a long-running worker would accumulate.
+     *
+     * @param \FFI\CData $text a `char *` output
      */
-    public static function take(\FFI\CData $slot): ?string
+    public static function take(\FFI\CData $text): ?string
     {
-        if (\FFI::isNull($slot[0])) {
+        if (\FFI::isNull($text)) {
             return null;
         }
         try {
-            return \FFI::string($slot[0]);
+            return \FFI::string($text);
         } finally {
-            self::ffi()->pqca_string_free($slot[0]);
+            self::ffi()->pqca_string_free($text);
         }
     }
 

@@ -160,4 +160,26 @@ final class CoreTest extends TestCase
             self::fail('a damaged file was opened');
         }
     }
+
+    /** A worker makes millions of calls in one process: they must not accumulate memory. */
+    public function testCallsDoNotAccumulateMemory(): void
+    {
+        $config = ['config_version' => 1, 'profile' => 'development'];
+        $core = new Core($config);
+        $calls = static function (int $times) use ($core, $config): void {
+            for ($i = 0; $i < $times; $i++) {
+                $core->digest('SHA-256', 'abc');
+                try {
+                    $core->digest('unknown', 'abc');
+                } catch (PqcaException) {
+                    // An error is read from the library in the same way as a response.
+                }
+                (new Core($config))->close();
+            }
+        };
+        $calls(100);
+        $before = memory_get_usage();
+        $calls(2000);
+        self::assertLessThan(2000 * 8, memory_get_usage() - $before);
+    }
 }

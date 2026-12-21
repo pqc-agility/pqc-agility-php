@@ -1,0 +1,19 @@
+# FrankenPHP with this package preloaded, used by run.sh. Paths are those in the container.
+{
+	auto_https off
+	admin off
+	frankenphp {
+		num_threads 8
+		worker /app/tests/servers/frankenphp-worker.php 4
+		php_ini {
+			ffi.enable preload
+			opcache.enable 1
+			opcache.preload /app/preload.php
+			opcache.preload_user www-data
+		}
+	}
+}
+:18110 {
+	root * /app/tests/servers
+	php_server
+}

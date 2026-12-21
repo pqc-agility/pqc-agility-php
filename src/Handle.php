@@ -23,13 +23,17 @@ abstract class Handle
     final public function __construct(array $config)
     {
         $ffi = Library::ffi();
-        $out = $ffi->new('pqca_' . static::KIND . ' *[1]');
-        $error = $ffi->new('char *[1]');
-        $code = $ffi->{'pqca_' . static::KIND . '_open'}(self::encode($config), $out, $error);
+        $out = $ffi->new('pqca_' . static::KIND . ' *');
+        $error = $ffi->new('char *');
+        $code = $ffi->{'pqca_' . static::KIND . '_open'}(
+            self::encode($config),
+            \FFI::addr($out),
+            \FFI::addr($error),
+        );
         if ($code !== Library::OK) {
             throw self::failure($code, $error);
         }
-        $this->handle = $out[0];
+        $this->handle = $out;
         $this->pid = (int) getmypid();
     }
 
@@ -51,14 +55,14 @@ abstract class Handle
             throw new PqcaException('invalid_request', 'operation name');
         }
         $ffi = Library::ffi();
-        $response = $ffi->new('char *[1]');
-        $error = $ffi->new('char *[1]');
+        $response = $ffi->new('char *');
+        $error = $ffi->new('char *');
         $code = $ffi->{'pqca_' . static::KIND . '_call'}(
             $this->handle,
             $operation,
             self::encode($request),
-            $response,
-            $error,
+            \FFI::addr($response),
+            \FFI::addr($error),
         );
         $text = Library::take($response);
         if ($code !== Library::OK) {
