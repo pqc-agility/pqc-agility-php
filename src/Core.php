@@ -46,6 +46,28 @@ final class Core extends Handle
      * Encrypts and signs a field value; returns `binding`, `ciphertext_b64`, `signature_b64`,
      * `blind_index_b64`, and `row_version`.
      *
+     * Example:
+     *
+     * ```php
+     * $core = new Core(['config_version' => 1, 'profile' => 'development', 'io' => 'native']);
+     * $b = ['org_id' => '0190f1a2-0000-7000-8000-00000000000a', 'key_label' => 'customer-pii', 'key_version' => 1];
+     * $keys = $core->importFieldKeys(
+     *     ['binding' => $b, 'status' => 'active', 'cipher' => 'AES-256-CTR', 'mode' => 'symmetric',
+     *      'key_b64' => base64_encode(random_bytes(32))],
+     *     ['binding' => $b, 'status' => 'active', 'algorithm' => 'HMAC-SHA512',
+     *      'secret_b64' => base64_encode(random_bytes(64))],
+     * );
+     * $value = $core->protectField($keys, 'customers', 'email', ['c-1'], 'alice@example.com');
+     * var_dump($core->openField($keys, 'customers', 'email', ['c-1'], $value)); // string(17) "alice@example.com"
+     * try {
+     *     $core->openField($keys, 'customers', 'email', ['c-2'], $value); // moved to another row
+     * } catch (PqcaException $e) {
+     *     var_dump($e->reason); // string(11) "mac_invalid"
+     * }
+     * ```
+     *
+     * Guide: https://pqcagility.dev/docs/guides/fields/
+     *
      * @param list<string> $recordPk
      * @return array<string, mixed>
      */
@@ -143,6 +165,31 @@ final class Core extends Handle
     /**
      * Seals the readable stream `$source` into `$target`; returns `file_id`, `binding`,
      * `file_signature_b64`, `chunk_count`, and `plaintext_length`.
+     *
+     * Example:
+     *
+     * ```php
+     * $core = new Core(['config_version' => 1, 'profile' => 'development', 'io' => 'native']);
+     * $b = ['org_id' => '0190f1a2-0000-7000-8000-00000000000a', 'key_label' => 'documents', 'key_version' => 1];
+     * $keys = $core->importFieldKeys(
+     *     ['binding' => $b, 'status' => 'active', 'cipher' => 'AES-256-CTR', 'mode' => 'symmetric',
+     *      'key_b64' => base64_encode(random_bytes(32))],
+     *     ['binding' => $b, 'status' => 'active', 'algorithm' => 'HMAC-SHA512',
+     *      'secret_b64' => base64_encode(random_bytes(64))],
+     * );
+     * $document = random_bytes(3 * 4096 + 7);
+     * $source = fopen('php://memory', 'w+b');
+     * fwrite($source, $document);
+     * rewind($source);
+     * $sealed = fopen('php://memory', 'w+b');
+     * $info = $core->sealFile($keys, '0190f1a2-0000-7000-8000-0000000000f1', $source, $sealed, 4096);
+     * var_dump((int) $info['chunk_count']); // int(4)
+     * $opened = fopen('php://memory', 'w+b');
+     * $core->openFile($keys, $sealed, $opened);
+     * var_dump(stream_get_contents($opened, -1, 0) === $document); // bool(true)
+     * ```
+     *
+     * Guide: https://pqcagility.dev/docs/guides/files/
      *
      * @param resource $source
      * @param resource $target
@@ -366,7 +413,21 @@ final class Core extends Handle
         ];
     }
 
-    /** @return array{ciphertext: string, shared_secret: string} */
+    /**
+     * @return array{ciphertext: string, shared_secret: string}
+     *
+     * Example:
+     *
+     * ```php
+     * $core = new Core(['config_version' => 1, 'profile' => 'development', 'io' => 'native']);
+     * $receiver = $core->generateKey('ML-KEM-768');
+     * $sent = $core->kemEncapsulate('ML-KEM-768', $receiver['public']);
+     * $received = $core->kemDecapsulate('ML-KEM-768', $receiver['secret'], $sent['ciphertext']);
+     * var_dump($received === $sent['shared_secret']); // bool(true)
+     * ```
+     *
+     * Guide: https://pqcagility.dev/docs/guides/core/
+     */
     public function kemEncapsulate(string $algorithm, string $publicKey): array
     {
         $r = $this->call('kem_encapsulate', ['algorithm' => $algorithm, 'public_key_b64' => self::b64($publicKey)]);
@@ -388,7 +449,22 @@ final class Core extends Handle
         ])['shared_secret_b64']);
     }
 
-    /** A signature (ML-DSA, SLH-DSA, or an RFC 10073 composite). */
+    /**
+     * A signature (ML-DSA, SLH-DSA, or an RFC 10073 composite).
+     *
+     * Example:
+     *
+     * ```php
+     * $core = new Core(['config_version' => 1, 'profile' => 'development', 'io' => 'native']);
+     * $key = $core->generateKey('ML-DSA-65');
+     * $message = 'Pay 10.00 EUR to account 12345';
+     * $signature = $core->sign('ML-DSA-65', $key['secret'], $message);
+     * var_dump($core->verify('ML-DSA-65', $key['public'], $message, $signature)); // bool(true)
+     * var_dump($core->verify('ML-DSA-65', $key['public'], 'Pay 99.00 EUR to account 12345', $signature)); // bool(false)
+     * ```
+     *
+     * Guide: https://pqcagility.dev/docs/guides/core/
+     */
     public function sign(
         string $algorithm,
         #[\SensitiveParameter] string $privateKey,

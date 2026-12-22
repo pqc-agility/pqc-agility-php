@@ -13,6 +13,17 @@ final class Engine extends Handle
      * Encrypts and signs a field value; returns the stored form (ciphertext, signature, blind
      * index, key binding) for the application to write.
      *
+     * Example:
+     *
+     * ```php
+     * $engine = new Engine(json_decode(file_get_contents('pqc-agility.json'), true));
+     * $stored = $engine->protectField('customers', 'email', [$customerId], 'alice@example.com', orgId: $orgId);
+     * // Write $stored['ciphertext'], $stored['signature'], $stored['blind_index'], and the key
+     * // binding to the row's columns.
+     * ```
+     *
+     * Guide: https://pqcagility.dev/docs/guides/fields/
+     *
      * @param list<string> $recordPk
      * @return array<string, mixed>
      */
@@ -33,6 +44,15 @@ final class Engine extends Handle
     /**
      * Verifies, then decrypts a stored value of this record and column.
      *
+     * Example:
+     *
+     * ```php
+     * // $value is the stored form read back from the row (as protectField returned it).
+     * $plaintext = $engine->openField('customers', 'email', [$customerId], $value);
+     * ```
+     *
+     * Guide: https://pqcagility.dev/docs/guides/fields/
+     *
      * @param list<string> $recordPk
      * @param array<string, mixed> $value
      */
@@ -52,6 +72,16 @@ final class Engine extends Handle
     /**
      * Blind indexes to search a column for `$value`, one per usable key version.
      *
+     * Example:
+     *
+     * ```php
+     * // One value per usable key version; ' Alice@Example.com' finds 'alice@example.com'
+     * // when the field policy normalizes with nfc_trim_lower.
+     * $search = $engine->blindIndexQuery('customers', 'email', ' Alice@Example.com', orgId: $orgId);
+     * ```
+     *
+     * Guide: https://pqcagility.dev/docs/guides/fields/
+     *
      * @return list<string>
      */
     public function blindIndexQuery(
@@ -67,6 +97,17 @@ final class Engine extends Handle
 
     /**
      * Mode C: encrypts with the data subject's key (created on first use) and signs.
+     *
+     * Example:
+     *
+     * ```php
+     * $stored = $engine->protectSubjectField('customers', 'tax_id', [$customerId], 'ABCDE1234F',
+     *     dataSubjectId: $customerId, orgId: $orgId);
+     * $plaintext = $engine->openSubjectField('customers', 'tax_id', [$customerId], $stored,
+     *     dataSubjectId: $customerId);
+     * ```
+     *
+     * Guide: https://pqcagility.dev/docs/guides/erasure/
      *
      * @param list<string> $recordPk
      * @return array<string, mixed>
@@ -107,7 +148,19 @@ final class Engine extends Handle
         ])['plaintext_b64']);
     }
 
-    /** Seals an outbound message under the channel policy; returns the envelope JSON text. */
+    /**
+     * Seals an outbound message under the channel policy; returns the envelope JSON text.
+     *
+     * Example:
+     *
+     * ```php
+     * $envelope = $engine->sealWire('b2b', $senderOrgId, '{"amount":"10.00","currency":"EUR"}',
+     *     counterpartyId: $receiverId, endpoint: 'POST /v1/payments');
+     * // Send $envelope (JSON text) as the request body.
+     * ```
+     *
+     * Guide: https://pqcagility.dev/docs/guides/messages/
+     */
     public function sealWire(
         string $channel,
         string $orgId,
@@ -134,6 +187,15 @@ final class Engine extends Handle
      * Opens an inbound envelope; replay state is recorded only on success. Returns
      * `sender_org_id`, `message_id`, `sequence`, and `payload`.
      *
+     * Example:
+     *
+     * ```php
+     * $opened = $engine->openWire($requestBody, 'b2b', $receiverOrgId, endpoint: 'POST /v1/payments');
+     * echo $opened['sender_org_id'], ': ', $opened['payload'], "\n";
+     * ```
+     *
+     * Guide: https://pqcagility.dev/docs/guides/messages/
+     *
      * @return array<string, mixed>
      */
     public function openWire(string $envelope, string $channel, string $orgId, ?string $endpoint = null): array
@@ -148,6 +210,16 @@ final class Engine extends Handle
 
     /**
      * This organization's public keys of a key version, to give to partners.
+     *
+     * Example:
+     *
+     * ```php
+     * // Read from the key metadata only: no private key is loaded.
+     * $keys = $engine->publicKeys('payments-in', 1, orgId: $orgId);
+     * // Give $keys to the partner, who registers them with Provisioning::importCounterpartyKeys().
+     * ```
+     *
+     * Guide: https://pqcagility.dev/docs/guides/messages/
      *
      * @return array<string, mixed>
      */
