@@ -14,6 +14,7 @@
 Caddyfile text eol=lf
 /bin/* text eol=lf
 /tests export-ignore
+/examples export-ignore
 /rust export-ignore
 /tools export-ignore
 /.gitmodules export-ignore

@@ -65,6 +65,17 @@ jobs:
           PQCA_TEST_PG_HOST: 127.0.0.1
           PQCA_TEST_PG_PORT: "15432"
           PQCA_TEST_PG_CA_FILE: /tmp/pg-tls/ca.crt
+      - name: The example programs (examples/), each part as its own database user
+        # One PHP version is enough; each example exits non-zero when a result or an expected
+        # refusal is wrong.
+        if: matrix.php == '8.6'
+        run: bash examples/run.sh
+        env:
+          CI: "1"
+          PQCA_LIBRARY: /tmp/library/libpqc_agility.so
+          PQCA_TEST_PG_HOST: 127.0.0.1
+          PQCA_TEST_PG_PORT: "15432"
+          PQCA_TEST_PG_CA_FILE: /tmp/pg-tls/ca.crt
       - name: Web requests with ffi.enable=preload
         run: bash tests/web/run.sh "$USER"
         env:

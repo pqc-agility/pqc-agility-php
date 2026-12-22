@@ -36,6 +36,15 @@ $email = $engine->openField('customers', 'email', [$rowId], $stored);
 
 `$config` is a deployment configuration ([schema](https://github.com/pqc-agility/spec/blob/main/interfaces/schemas/deployment-config-v1.schema.json), [examples](https://github.com/pqc-agility/spec/tree/main/interfaces/examples/deployment)). Passwords and tokens come from the environment, never from the configuration.
 
+Complete programs are in [`examples/`](examples/), run in CI against PostgreSQL 19 over TLS and shown in the [guides](https://pqcagility.dev/docs/guides/): `fields` (setup, protect, search, open), `envelope` (the public-key envelope), `messages` (two organizations), `cbom` (the live CBOM), `files` and `core` (no database). Each part connects as its own database user. To run them on your computer, with Docker or nerdctl, after `composer install` and `vendor/bin/pqca-install`:
+
+```sh
+examples/run.sh                        # every example
+RUNTIME=nerdctl examples/run.sh messages
+```
+
+Erasure and key rotation are not yet available in PHP; see the Rust tab of those guides.
+
 ## Classes
 
 | Class | Use |
