@@ -7,6 +7,7 @@ namespace PqcAgility\Tests;
 use PHPUnit\Framework\TestCase;
 use PqcAgility\Core;
 use PqcAgility\Engine;
+use PqcAgility\Handle;
 use PqcAgility\Library;
 
 /** The declarations match the C header; versions, errors, and handle rules work. */
@@ -35,9 +36,26 @@ final class BindingTest extends TestCase
             ...$declarations(Library::ERASURE_CDEF),
         ]));
         sort($declared);
-        self::assertCount(11, $declarations(Library::CDEF));
-        self::assertCount(14, $declared);
         self::assertSame($declarations($header), $declared);
+    }
+
+    public function testEveryHandleInTheHeaderHasAClass(): void
+    {
+        // A handle the core adds (typedef struct pqca_x pqca_x) must get a class here too.
+        $header = file_get_contents(self::rust() . '/crates/pqc-agility-ffi/include/pqc_agility.h');
+        preg_match_all('~typedef struct pqca_([a-z_]+) pqca_\1;~', $header, $m);
+        $handles = $m[1];
+        sort($handles);
+        $kinds = [];
+        foreach (glob(__DIR__ . '/../src/*.php') as $file) {
+            $class = 'PqcAgility\\' . basename($file, '.php');
+            if (is_subclass_of($class, Handle::class)) {
+                $kinds[] = (new \ReflectionClassConstant($class, 'KIND'))->getValue();
+            }
+        }
+        sort($kinds);
+        self::assertNotEmpty($handles);
+        self::assertSame($handles, $kinds);
     }
 
     public function testVersion(): void
