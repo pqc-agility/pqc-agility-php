@@ -193,6 +193,84 @@ final class Provisioning extends Handle
     }
 
     /**
+     * Plans a rotation job from one key version to the next; returns the job identifier. A second
+     * person approves it (`approveRotation`) before it starts.
+     *
+     * Example:
+     *
+     * ```php
+     * $jobId = $provisioning->planRotation('customer-pii', 1, 2, 'in-place', 'in-place', $planner,
+     *     orgId: $orgId);
+     * $provisioning->approveRotation($jobId, $approver); // a different person
+     * $provisioning->startRotation($jobId, $planner);
+     * // ... $engine->rotateBatch and $engine->validateBatch, then:
+     * $provisioning->recordChecks($jobId, 'customers', $checks, $planner);
+     * if ($provisioning->completeValidation($jobId, $planner)) {
+     *     $provisioning->cutOver($jobId, 'validated', $approver);
+     * }
+     * ```
+     *
+     * Guide: https://pqcagility.dev/docs/guides/rotation/
+     */
+    public function planRotation(
+        string $keyLabel,
+        int $fromVersion,
+        int $toVersion,
+        string $sourceReplicaRef,
+        string $targetDatabaseRef,
+        Actor $actor,
+        ?string $orgId = null,
+    ): string {
+        return (string) $this->call('plan_rotation', [
+            'org_id' => $orgId, 'key_label' => $keyLabel, 'from_version' => $fromVersion,
+            'to_version' => $toVersion, 'source_replica_ref' => $sourceReplicaRef,
+            'target_database_ref' => $targetDatabaseRef, 'actor' => $actor,
+        ])['job_id'];
+    }
+
+    /** Approves a planned job; refused (`same_actor`) for the person who planned it. */
+    public function approveRotation(string $jobId, Actor $actor): void
+    {
+        $this->call('approve_rotation', ['job_id' => $jobId, 'actor' => $actor]);
+    }
+
+    /** Starts an approved job (batches may run). */
+    public function startRotation(string $jobId, Actor $actor): void
+    {
+        $this->call('start_rotation', ['job_id' => $jobId, 'actor' => $actor]);
+    }
+
+    /** Cancels a job before cutover. */
+    public function cancelRotation(string $jobId, Actor $actor): void
+    {
+        $this->call('cancel_rotation', ['job_id' => $jobId, 'actor' => $actor]);
+    }
+
+    /**
+     * Records the validation checks of one table (from `Engine::validateBatch`).
+     *
+     * @param list<array<string, mixed>> $checks
+     */
+    public function recordChecks(string $jobId, string $tableName, array $checks, Actor $actor): void
+    {
+        $this->call('record_checks', [
+            'job_id' => $jobId, 'table_name' => $tableName, 'checks' => array_values($checks), 'actor' => $actor,
+        ]);
+    }
+
+    /** Ends validation; returns whether every recorded check passed. */
+    public function completeValidation(string $jobId, Actor $actor): bool
+    {
+        return (bool) $this->call('complete_validation', ['job_id' => $jobId, 'actor' => $actor])['passed'];
+    }
+
+    /** Cuts over after a passed validation: the old version stops being used. */
+    public function cutOver(string $jobId, string $reason, Actor $actor): void
+    {
+        $this->call('cut_over', ['job_id' => $jobId, 'reason' => $reason, 'actor' => $actor]);
+    }
+
+    /**
      * Verifies the audit hash chain; returns the number of events.
      *
      * Example:

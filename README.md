@@ -36,21 +36,22 @@ $email = $engine->openField('customers', 'email', [$rowId], $stored);
 
 `$config` is a deployment configuration ([schema](https://github.com/pqc-agility/spec/blob/main/interfaces/schemas/deployment-config-v1.schema.json), [examples](https://github.com/pqc-agility/spec/tree/main/interfaces/examples/deployment)). Passwords and tokens come from the environment, never from the configuration.
 
-Complete programs are in [`examples/`](examples/), run in CI against PostgreSQL 19 over TLS and shown in the [guides](https://pqcagility.dev/docs/guides/): `fields` (setup, protect, search, open), `envelope` (the public-key envelope), `messages` (two organizations), `cbom` (the live CBOM), `files` and `core` (no database). Each part connects as its own database user. To run them on your computer, with Docker or nerdctl, after `composer install` and `vendor/bin/pqca-install`:
+Complete programs are in [`examples/`](examples/), run in CI against PostgreSQL 19 over TLS and shown in the [guides](https://pqcagility.dev/docs/guides/): `fields` (setup, protect, search, open), `envelope` (the public-key envelope), `erasure` (retention rules, a legal hold, and the scheduled job), `rotation` (a rotation job with a second person's approval, checks, and cutover; it writes its rows with PDO, so it needs `pdo_pgsql`), `messages` (two organizations), `cbom` (the live CBOM), `files` and `core` (no database). Each part connects as its own database user. To run them on your computer, with Docker or nerdctl, after `composer install` and `vendor/bin/pqca-install`:
 
 ```sh
 examples/run.sh                        # every example
 RUNTIME=nerdctl examples/run.sh messages
 ```
 
-Erasure and key rotation are not yet available in PHP; see the Rust tab of those guides.
+`erasure` and `rotation` need a native library released after 0.1.0-beta.4 (the next release), or one built from the pinned Rust core (`rust/`) and named in `PQCA_LIBRARY`. With an older library everything else works, and `new Erasure()` fails with reason `unsupported`.
 
 ## Classes
 
 | Class | Use |
 | :--- | :--- |
-| `Engine` | The running service: fields, blind-index search, data-subject fields, messages to partners. The library reads keys and policies itself. |
-| `Provisioning` | Key versions, field and channel policies, partners, policy evaluation, audit-chain check, and the live CBOM (`exportCbom()`) |
+| `Engine` | The running service: fields, blind-index search, data-subject fields, messages to partners, rotation batches. The library reads keys and policies itself. |
+| `Provisioning` | Key versions, field and channel policies, partners, policy evaluation, audit-chain check, the live CBOM (`exportCbom()`), and rotation jobs |
+| `Erasure` | Retention rules, legal holds, erasure requests, and the scheduled job, as the erasure operator's database user |
 | `Core` | The same formats with keys you supply: no database, network, or file access |
 
 Failures throw `PqcaException`, with a stable `reason` code and no secrets.

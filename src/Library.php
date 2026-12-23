@@ -41,7 +41,23 @@ final class Library
         void pqca_string_free(char *s);
         C;
 
+    /**
+     * The erasure functions, declared apart and loaded on first use: libraries up to 0.1.0-beta.4
+     * do not have them, and PHP's FFI refuses a library that lacks a declared function.
+     */
+    public const ERASURE_CDEF = <<<'C'
+        typedef struct pqca_erasure pqca_erasure;
+
+        int pqca_erasure_open(const char *config_json, pqca_erasure **out, char **error_json);
+        void pqca_erasure_close(pqca_erasure *handle);
+        int pqca_erasure_call(const pqca_erasure *handle, const char *operation, const char *request_json,
+                              char **response_json, char **error_json);
+
+        void pqca_string_free(char *s);
+        C;
+
     private static ?\FFI $ffi = null;
+    private static ?\FFI $erasure = null;
 
     private function __construct()
     {
@@ -59,6 +75,19 @@ final class Library
         return self::$ffi ??= \FFI::cdef(self::CDEF, self::locate());
     }
 
+    /** The erasure functions of the loaded library; fails with `unsupported` on older libraries. */
+    public static function erasureFfi(): \FFI
+    {
+        try {
+            return self::$erasure ??= \FFI::cdef(self::ERASURE_CDEF, self::locate());
+        } catch (\FFI\Exception) {
+            throw new PqcaException(
+                'unsupported',
+                'the installed native library has no erasure functions (released after 0.1.0-beta.4)',
+            );
+        }
+    }
+
     /**
      * Reads a string returned by the library, then has the library wipe and free it.
      *
@@ -66,8 +95,9 @@ final class Library
      * leaks its type in PHP's FFI (seen in 8.5 and 8.6), which a long-running worker would accumulate.
      *
      * @param \FFI\CData $text a `char *` output
+     * @param \FFI|null $ffi the declarations the string came from (default: the main ones)
      */
-    public static function take(\FFI\CData $text): ?string
+    public static function take(\FFI\CData $text, ?\FFI $ffi = null): ?string
     {
         if (\FFI::isNull($text)) {
             return null;
@@ -75,7 +105,7 @@ final class Library
         try {
             return \FFI::string($text);
         } finally {
-            self::ffi()->pqca_string_free($text);
+            ($ffi ?? self::ffi())->pqca_string_free($text);
         }
     }
 

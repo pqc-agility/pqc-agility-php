@@ -10,7 +10,7 @@ namespace PqcAgility;
  */
 abstract class Handle
 {
-    /** The C name: `engine`, `provisioning`, or `core`. */
+    /** The C name: `engine`, `provisioning`, `erasure`, or `core`. */
     protected const KIND = '';
 
     private ?\FFI\CData $handle;
@@ -22,7 +22,7 @@ abstract class Handle
      */
     final public function __construct(array $config)
     {
-        $ffi = Library::ffi();
+        $ffi = static::library();
         $out = $ffi->new('pqca_' . static::KIND . ' *');
         $error = $ffi->new('char *');
         $code = $ffi->{'pqca_' . static::KIND . '_open'}(
@@ -54,7 +54,7 @@ abstract class Handle
         if (str_contains($operation, "\0")) {
             throw new PqcaException('invalid_request', 'operation name');
         }
-        $ffi = Library::ffi();
+        $ffi = static::library();
         $response = $ffi->new('char *');
         $error = $ffi->new('char *');
         $code = $ffi->{'pqca_' . static::KIND . '_call'}(
@@ -64,7 +64,7 @@ abstract class Handle
             \FFI::addr($response),
             \FFI::addr($error),
         );
-        $text = Library::take($response);
+        $text = Library::take($response, static::library());
         if ($code !== Library::OK) {
             throw self::failure($code, $error);
         }
@@ -78,8 +78,14 @@ abstract class Handle
         $this->handle = null;
         // A forked child shares the parent's connections: only the opening process closes them.
         if ($handle !== null && $this->pid === getmypid()) {
-            Library::ffi()->{'pqca_' . static::KIND . '_close'}($handle);
+            static::library()->{'pqca_' . static::KIND . '_close'}($handle);
         }
+    }
+
+    /** The declarations this handle's functions are in. */
+    protected static function library(): \FFI
+    {
+        return Library::ffi();
     }
 
     final public function __destruct()
@@ -129,7 +135,7 @@ abstract class Handle
 
     private static function failure(int $code, \FFI\CData $error): PqcaException
     {
-        $text = Library::take($error);
+        $text = Library::take($error, static::library());
         $e = $text === null ? null : json_decode($text, true);
         if (!is_array($e)) {
             return new PqcaException('internal', "call failed with status {$code}");

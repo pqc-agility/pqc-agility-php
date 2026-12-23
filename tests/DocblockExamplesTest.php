@@ -7,11 +7,12 @@ namespace PqcAgility\Tests;
 use PHPUnit\Framework\TestCase;
 use PqcAgility\Core;
 use PqcAgility\Engine;
+use PqcAgility\Erasure;
 use PqcAgility\Provisioning;
 
 /**
  * The examples in the docblocks. Every example must parse, and every call on `$engine`,
- * `$provisioning`, or `$core` must name an existing method with arguments its signature accepts,
+ * `$provisioning`, `$erasure`, or `$core` must name an existing method with arguments its signature accepts,
  * so a renamed method or parameter fails here. Core examples need no database: they also run,
  * and each `var_dump(...); // expected` line must print what its comment says.
  */
@@ -22,13 +23,14 @@ final class DocblockExamplesTest extends TestCase
         '$partnerEngine' => Engine::class,
         '$provisioning' => Provisioning::class,
         '$core' => Core::class,
+        '$erasure' => Erasure::class,
     ];
 
     /** @return array<string, array{class-string, string}> */
     private static function examples(): array
     {
         $out = [];
-        foreach ([Engine::class, Provisioning::class, Core::class] as $class) {
+        foreach ([Engine::class, Provisioning::class, Erasure::class, Core::class] as $class) {
             foreach ((new \ReflectionClass($class))->getMethods() as $method) {
                 $doc = $method->getDocComment();
                 if ($doc === false || $method->getDeclaringClass()->getName() !== $class) {

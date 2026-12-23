@@ -129,7 +129,8 @@ final class Engine extends Handle
     }
 
     /**
-     * Mode C: verifies, then decrypts. Fails with `subject_erased` once the data subject is erased.
+     * Mode C: verifies, then decrypts. Fails with `key_not_found` once the data subject's key for the
+     * label is erased.
      *
      * @param list<string> $recordPk
      * @param array<string, mixed> $value
@@ -237,6 +238,99 @@ final class Engine extends Handle
     }
 
     /** Drops every cached wire record and key. */
+    /**
+     * One batch of a rotation job: re-protects values under `$targetVersion` and writes them back
+     * (in place), or to the same layout in the database named by `$targetEnvPrefix`. Returns
+     * `rotated`, `failed` (record keys and reasons), `next_after`, and `done`.
+     *
+     * `$layout` says where the values live: `['kind' => 'inline', 'table' => ..., 'pk_columns' => [...],
+     * 'fields' => [['column' => ..., 'searchable' => true]]]` (columns of the business table; optional
+     * `org_column` (null for single-tenant tables), `subject_column`, `row_version_column`, and per
+     * field `ds_column`, `bi_column`, `label_column` with `version_column`), or
+     * `['kind' => 'sidecar', 'table' => 'crypto_envelopes']`. It is checked against the database once
+     * and kept by the engine.
+     *
+     * Example:
+     *
+     * ```php
+     * $layout = ['kind' => 'inline', 'table' => 'customers', 'pk_columns' => ['customer_id'],
+     *     'fields' => [['column' => 'email', 'searchable' => true]]];
+     * $after = null;
+     * do {
+     *     $progress = $engine->rotateBatch($layout, 'customers', 'email', 2, orgId: $orgId, after: $after);
+     *     $after = $progress['next_after'];
+     * } while (!$progress['done']);
+     * ```
+     *
+     * Guide: https://pqcagility.dev/docs/guides/rotation/
+     *
+     * @param array<string, mixed> $layout
+     * @param list<string>|null $after
+     * @return array<string, mixed>
+     */
+    public function rotateBatch(
+        array $layout,
+        string $table,
+        string $column,
+        int $targetVersion,
+        ?string $orgId = null,
+        ?array $after = null,
+        int $limit = 500,
+        ?string $targetEnvPrefix = null,
+    ): array {
+        return $this->call('rotate_batch', [
+            'layout' => $layout, 'target_env_prefix' => $targetEnvPrefix, 'table' => $table,
+            'column' => $column, 'org_id' => $orgId, 'target_version' => $targetVersion,
+            'after' => $after === null ? null : array_values($after), 'limit' => $limit,
+        ]);
+    }
+
+    /**
+     * One batch of the validation before cutover: compares the target with the source (signatures,
+     * plaintext digests, blind indexes; never plaintext). Pass back the `report` returned by the
+     * previous batch; the result is `['report' => ..., 'checks' => ...]`, where `checks` is set on the
+     * last batch (`report['done']`) for `Provisioning::recordChecks`.
+     *
+     * Example:
+     *
+     * ```php
+     * $report = null;
+     * $after = null;
+     * do {
+     *     $result = $engine->validateBatch($layout, 'customers', 'email', 2, report: $report,
+     *         orgId: $orgId, after: $after);
+     *     $report = $result['report'];
+     *     $after = $report['next_after'];
+     * } while (!$report['done']);
+     * $provisioning->recordChecks($jobId, 'customers', $result['checks'], $actor);
+     * ```
+     *
+     * Guide: https://pqcagility.dev/docs/guides/rotation/
+     *
+     * @param array<string, mixed> $layout
+     * @param array<string, mixed>|null $report
+     * @param list<string>|null $after
+     * @return array<string, mixed>
+     */
+    public function validateBatch(
+        array $layout,
+        string $table,
+        string $column,
+        int $targetVersion,
+        ?array $report = null,
+        ?string $orgId = null,
+        ?array $after = null,
+        int $limit = 500,
+        ?string $targetEnvPrefix = null,
+    ): array {
+        return $this->call('validate_batch', [
+            'layout' => $layout, 'target_env_prefix' => $targetEnvPrefix, 'table' => $table,
+            'column' => $column, 'org_id' => $orgId, 'target_version' => $targetVersion,
+            'after' => $after === null ? null : array_values($after), 'limit' => $limit,
+            'report' => $report,
+        ]);
+    }
+
     public function clearWireCache(): void
     {
         $this->call('clear_wire_cache');

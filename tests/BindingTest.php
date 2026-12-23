@@ -30,8 +30,14 @@ final class BindingTest extends TestCase
             sort($found);
             return $found;
         };
+        $declared = array_values(array_unique([
+            ...$declarations(Library::CDEF),
+            ...$declarations(Library::ERASURE_CDEF),
+        ]));
+        sort($declared);
         self::assertCount(11, $declarations(Library::CDEF));
-        self::assertSame($declarations($header), $declarations(Library::CDEF));
+        self::assertCount(14, $declared);
+        self::assertSame($declarations($header), $declared);
     }
 
     public function testVersion(): void
