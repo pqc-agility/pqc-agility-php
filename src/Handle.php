@@ -13,6 +13,15 @@ abstract class Handle
     /** The C name: `engine`, `provisioning`, `erasure`, or `core`. */
     protected const KIND = '';
 
+    /**
+     * Each handle kind's operations as the loaded library reports them, asked once per process
+     * (per request under PHP-FPM); null for a library that does not report them
+     * (0.1.0-beta.4 and older), which then gets every call.
+     *
+     * @var array<string, list<string>|null>
+     */
+    private static array $operations = [];
+
     private ?\FFI\CData $handle;
     private readonly int $pid;
 
@@ -54,6 +63,35 @@ abstract class Handle
         if (str_contains($operation, "\0")) {
             throw new PqcaException('invalid_request', 'operation name');
         }
+        if ($operation !== 'operations') {
+            if (!array_key_exists(static::KIND, self::$operations)) {
+                try {
+                    self::$operations[static::KIND] = $this->raw('operations', [])['operations'];
+                } catch (PqcaException $e) {
+                    if ($e->reason !== 'invalid_request') {
+                        throw $e;
+                    }
+                    self::$operations[static::KIND] = null;
+                }
+            }
+            $known = self::$operations[static::KIND];
+            if ($known !== null && !in_array($operation, $known, true)) {
+                throw new PqcaException(
+                    'unsupported',
+                    'the native library ' . Library::version() . ' has no ' . static::KIND
+                    . " operation {$operation}",
+                );
+            }
+        }
+        return $this->raw($operation, $request);
+    }
+
+    /**
+     * @param array<string, mixed> $request
+     * @return array<string, mixed>
+     */
+    private function raw(string $operation, #[\SensitiveParameter] array $request): array
+    {
         $ffi = static::library();
         $response = $ffi->new('char *');
         $error = $ffi->new('char *');

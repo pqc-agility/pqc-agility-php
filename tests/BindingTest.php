@@ -39,6 +39,35 @@ final class BindingTest extends TestCase
         self::assertSame($declarations($header), $declared);
     }
 
+    public function testEveryMethodNamesAnOperationOfTheLibrary(): void
+    {
+        // Each method's ->call('name', ...) must be an operation the library lists for that handle
+        // (read from the Rust core, which refuses any other name).
+        $lists = file_get_contents(self::rust() . '/crates/pqc-agility-ffi/src/lib.rs');
+        foreach (glob(__DIR__ . '/../src/*.php') as $file) {
+            $class = 'PqcAgility\\' . basename($file, '.php');
+            if (!is_subclass_of($class, Handle::class)) {
+                continue;
+            }
+            $kind = strtoupper((new \ReflectionClassConstant($class, 'KIND'))->getValue());
+            self::assertSame(1, preg_match("~pub const {$kind}: &\\[&str\\] = &\\[(.*?)\\];~s", $lists, $block), $kind);
+            preg_match_all('~"([a-z_]+)"~', $block[1], $listed);
+            preg_match_all("~->call\\(\\s*'([a-z_]+)'~", file_get_contents($file), $used);
+            self::assertNotEmpty($used[1], $class);
+            self::assertSame([], array_values(array_diff($used[1], $listed[1])), $class);
+        }
+    }
+
+    public function testOperationsAreReportedAndOthersRefused(): void
+    {
+        $core = new Core(['config_version' => 1, 'profile' => 'development']);
+        $r = $core->call('operations');
+        self::assertContains('protect_field', $r['operations']);
+        self::assertMatchesRegularExpression('/^\d+\.\d+$/', $r['abi']);
+        $e = $this->assertReason('unsupported', fn () => $core->call('not_an_operation'));
+        self::assertStringContainsString('not_an_operation', $e->detail);
+    }
+
     public function testEveryHandleInTheHeaderHasAClass(): void
     {
         // A handle the core adds (typedef struct pqca_x pqca_x) must get a class here too.
@@ -101,7 +130,7 @@ final class BindingTest extends TestCase
         $e = $this->assertReason('invalid_request', fn () => $core->call('digest', ['algorithm' => "secret\xff"]));
         self::assertStringNotContainsString('secret', $e->getMessage());
         self::assertNull($e->getPrevious());
-        $this->assertReason('invalid_request', fn () => $core->call('no_such_operation'));
+        $this->assertReason('unsupported', fn () => $core->call('no_such_operation'));
     }
 
     public function testSecretsStayOutOfStackTraces(): void

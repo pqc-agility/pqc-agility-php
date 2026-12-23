@@ -43,7 +43,7 @@ examples/run.sh                        # every example
 RUNTIME=nerdctl examples/run.sh messages
 ```
 
-`erasure` and `rotation` need a native library released after 0.1.0-beta.4 (the next release), or one built from the pinned Rust core (`rust/`) and named in `PQCA_LIBRARY`. With an older library everything else works, and `new Erasure()` fails with reason `unsupported`.
+`erasure` and `rotation` need a native library released after 0.1.0-beta.4 (the next release), or one built from the pinned Rust core (`rust/`) and named in `PQCA_LIBRARY`. With an older library everything else works, and `new Erasure()` fails with reason `unsupported`. From the next release on, each handle also reports its operations, and a method whose operation the loaded library lacks fails with reason `unsupported` instead of `invalid_request`.
 
 ## Classes
 
