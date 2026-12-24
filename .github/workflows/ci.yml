@@ -125,6 +125,7 @@ jobs:
       matrix:
         include:
           - { server: workerman, image: "php:8.6-cli" }
+          - { server: amphp, image: "php:8.6-cli" }
           - { server: swoole, image: "phpswoole/swoole:6.3-php8.5" }
           - { server: frankenphp, image: "dunglas/frankenphp:1.14.2-php8.6" }
     steps:
@@ -136,10 +137,9 @@ jobs:
         with:
           name: library
           path: /tmp/library
-      - name: This package and Workerman in one autoloader
+      - name: This package, Workerman and AMPHP in one autoloader (versions from tests/servers/composer.lock)
         run: |
-          mkdir /tmp/server && cd /tmp/server
-          echo '{"autoload": {"psr-4": {"PqcAgility\\": "/app/src/", "PqcAgility\\Tests\\": "/app/tests/"}}, "require": {"workerman/workerman": "5.2.4", "workerman/coroutine": "1.1.7"}}' > composer.json
+          mkdir /tmp/server && cp tests/servers/composer.json tests/servers/composer.lock /tmp/server && cd /tmp/server
           composer install --no-interaction --no-progress --ignore-platform-reqs
       - name: Start PostgreSQL 19 (TLS) and load the schema, policy pack, and test users
         run: bash tests/postgres.sh

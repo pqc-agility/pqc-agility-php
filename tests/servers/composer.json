@@ -1,0 +1,17 @@
+{
+    "description": "Server packages for tests/servers (run.sh), not part of the package. The autoload paths are those of the CI container.",
+    "autoload": {
+        "psr-4": {
+            "PqcAgility\\": "/app/src/",
+            "PqcAgility\\Tests\\": "/app/tests/"
+        }
+    },
+    "require": {
+        "workerman/workerman": "5.2.4",
+        "workerman/coroutine": "1.1.7",
+        "amphp/http-server": "3.4.10",
+        "amphp/parallel": "2.4.0",
+        "amphp/socket": "2.4.2",
+        "revolt/event-loop": "1.1.0"
+    }
+}
