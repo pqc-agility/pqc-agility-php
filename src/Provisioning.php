@@ -283,4 +283,56 @@ final class Provisioning extends Handle
     {
         return (int) $this->call('verify_audit_chain')['events'];
     }
+
+    /**
+     * Verifies the audit hash chain and checks it against signed checkpoints, under the
+     * `audit_checkpoints.trusted_keys` of the configuration; returns the number of events. A
+     * rebuilt chain, or removed events, throw.
+     *
+     * Pass the copies kept outside the database; `$includeStored` also checks the rows in
+     * `audit_checkpoints`.
+     *
+     * @param list<array<string, mixed>> $checkpoints
+     */
+    public function verifyAuditChainWith(array $checkpoints, bool $includeStored = false): int
+    {
+        return (int) $this->call('verify_audit_chain', [
+            'checkpoints' => array_values($checkpoints),
+            'include_stored' => $includeStored,
+        ])['events'];
+    }
+
+    /**
+     * Writes a signed checkpoint of the audit chain with `audit_checkpoints.signer` (policy
+     * administration credential). Keep the returned record outside the database too: a
+     * write-once bucket, a ticket, or a log service.
+     *
+     * @return array<string, mixed>
+     */
+    public function writeCheckpoint(): array
+    {
+        return $this->call('write_checkpoint');
+    }
+
+    /**
+     * The checkpoints stored in `audit_checkpoints`, oldest first.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function checkpoints(): array
+    {
+        return array_values($this->call('checkpoints')['checkpoints']);
+    }
+
+    /**
+     * Generates an ML-DSA-65 checkpoint key file: `key_file` (the private key: keep it in a
+     * secrets store), `signer_key_id`, and `public_key_b64` for `audit_checkpoints.trusted_keys`.
+     * Prefer a KMS key in production.
+     *
+     * @return array{key_file: string, signer_key_id: string, public_key_b64: string}
+     */
+    public function generateCheckpointKey(): array
+    {
+        return $this->call('generate_checkpoint_key');
+    }
 }

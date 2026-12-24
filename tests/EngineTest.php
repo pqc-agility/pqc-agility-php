@@ -22,6 +22,42 @@ final class EngineTest extends TestCase
         self::roleEnv('PQCA_PHP_RT', 'pqca_rt', 'rt-test-only');
     }
 
+    /** Signed checkpoints: written by the policy administration role, refused to the provisioning role. */
+    private function checkCheckpoints(Provisioning $prov): void
+    {
+        $key = $prov->generateCheckpointKey();
+        self::assertStringStartsWith('sha256:', $key['signer_key_id']);
+        $path = tempnam(sys_get_temp_dir(), 'pqca-cp');
+        file_put_contents($path, $key['key_file']);
+        try {
+            $signed = [
+                'signer' => ['kind' => 'key_file', 'path' => $path],
+                'trusted_keys' => [$key['signer_key_id'] => $key['public_key_b64']],
+            ];
+            $admin = new Provisioning(self::config('PQCA_PHP_POL', audit_checkpoints: $signed));
+            $cp = $admin->writeCheckpoint();
+            self::assertSame($key['signer_key_id'], $cp['signer_key_id']);
+            self::assertContains($cp, $admin->checkpoints());
+            self::assertGreaterThanOrEqual(2, $admin->verifyAuditChainWith([$cp]));
+            $forged = ['event_count' => (string) ((int) $cp['event_count'] + 1)] + $cp;
+            $this->expectThrowsPqca(fn () => $admin->verifyAuditChainWith([$forged]));
+            $writer = new Provisioning(self::config('PQCA_PHP_PROV', audit_checkpoints: $signed));
+            $this->expectThrowsPqca(fn () => $writer->writeCheckpoint());
+        } finally {
+            unlink($path);
+        }
+    }
+
+    private function expectThrowsPqca(callable $f): void
+    {
+        try {
+            $f();
+        } catch (PqcaException) {
+            return;
+        }
+        self::fail('expected a PqcaException');
+    }
+
     public function testProvisionProtectSearchOpen(): void
     {
         [$org, $service] = [self::uuid7(), 'php-' . substr(self::uuid7(), 24)];
@@ -43,6 +79,7 @@ final class EngineTest extends TestCase
             'blind_index_mode' => 'standalone', 'normalization_rule' => 'nfc_trim_lower',
         ]);
         self::assertGreaterThanOrEqual(2, $prov->verifyAuditChain());
+        $this->checkCheckpoints($prov);
 
         $bom = $prov->exportCbom();
         self::assertSame(['CycloneDX', '1.6'], [$bom['bomFormat'], $bom['specVersion']]);
