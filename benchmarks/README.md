@@ -62,3 +62,9 @@ PHP 8.6.1 unless noted. All requests answered with 200 and the right value: no e
 - RoadRunner is not measured yet.
 
 The raw reports of oha are kept in `target/bench/oha` of the Rust repository when you run it.
+
+## When something fails: `failures.csv`
+
+`FAILURES=seconds` runs rounds (protect, open, checked) in one process at `RATE` a second (50) and prints once a second the correct and failed rounds and the failure reasons. Run it from the Rust repository, which breaks the database while it runs: `BINDING=php BINDING_DIR=../pqc-agility-php RUNTIME=nerdctl benchmarks/failures.sh` (PostgreSQL 19.0 behind Toxiproxy; the library's timeout 2 s).
+
+24 December 2026: with the database frozen for 10 s, unreachable for 10 s, and holding connections without an answer for 10 s, every failure reached the application as `PqcaException` (its `reason`) with the reason `store_unavailable`, within 3.2 s; the rounds were correct again within 1 s after each fault; memory stayed at 32 to 33 MB. No wrong value. The same faults with the Rust library, and many more: the Rust repository's [benchmarks](https://github.com/pqc-agility/pqc-agility-rust/tree/main/benchmarks).

@@ -12,6 +12,10 @@ declare(strict_types=1);
 // PQCA_DB_*, as for the library; PQCA_LIBRARY is the library.
 // SOAK=minutes instead runs rounds (protect, search, open, checked) in each worker at RATE rounds
 // a second for that long, and prints each worker's memory once a minute.
+// FAILURES=seconds instead runs such rounds in one process at RATE a second while
+// pqc-agility-rust/benchmarks/failures.sh breaks the database, and prints once a second the
+// correct and failed rounds, the failure reasons (PqcaException::reason) and the slowest round;
+// PQCA_BENCH_PHASE names a file holding the current fault, copied into each line.
 
 // The package's classes, without Composer (it has no dependencies at run time).
 spl_autoload_register(function (string $class): void {
@@ -22,6 +26,7 @@ spl_autoload_register(function (string $class): void {
 
 use PqcAgility\Actor;
 use PqcAgility\Engine;
+use PqcAgility\PqcaException;
 use PqcAgility\Provisioning;
 
 const PLAIN = 'jane.doe@example.com';
@@ -121,6 +126,42 @@ function soakWorker(array $cfg, string $org, int $w, int $minutes, float $rate):
     $engine->close();
 }
 
+/** One process, $seconds long: one line a second, as described at the top. */
+function failures(array $cfg, string $org, int $seconds, float $rate): void
+{
+    $engine = new Engine($cfg);
+    $begin = microtime(true);
+    $n = 0;
+    for ($second = 1; $second <= $seconds; $second++) {
+        $ok = 0;
+        $reasons = [];
+        $slowest = 0.0;
+        while (microtime(true) - $begin < $second) {
+            $t = hrtime(true);
+            $column = SETS[$n % 2][0];
+            $pk = ["failures-$n"];
+            $n++;
+            try {
+                $stored = $engine->protectField('customers', $column, $pk, PLAIN, $org);
+                if ($engine->openField('customers', $column, $pk, $stored) !== PLAIN) {
+                    throw new LogicException('wrong value');
+                }
+                $ok++;
+            } catch (PqcaException $e) {
+                $reasons[$e->reason] = ($reasons[$e->reason] ?? 0) + 1;
+            }
+            $took = (hrtime(true) - $t) / 1e9;
+            $slowest = max($slowest, $took * 1e3);
+            usleep((int) max(0, (1 / $rate - $took) * 1e6));
+        }
+        $list = implode(';', array_map(fn ($r, $c) => "$r:$c", array_keys($reasons), $reasons));
+        $phaseFile = getenv('PQCA_BENCH_PHASE');
+        $phase = $phaseFile && is_readable($phaseFile) ? trim((string) file_get_contents($phaseFile)) : '';
+        printf("%d,%s,%d,%d,%s,%.0f,%d\n", $second, $phase, $ok, array_sum($reasons), $list, $slowest, rssKib());
+    }
+    $engine->close();
+}
+
 /** Forks $workers children running $body($w); returns true if all of them exited with 0. */
 function forkAll(int $workers, callable $body): bool
 {
@@ -163,6 +204,10 @@ foreach (SETS as [$column, $kem, $signature]) {
 $prov->close(); // no handle is open in the parent when it forks
 $cfg = config($kind, 'PQCA_DB', ['service_name' => $service]);
 
+if (getenv('FAILURES')) {
+    failures($cfg, $org, (int) getenv('FAILURES'), (float) (getenv('RATE') ?: 50));
+    exit(0);
+}
 if (getenv('SOAK')) {
     $ok = forkAll($workers, fn (int $w) => soakWorker($cfg, $org, $w, (int) getenv('SOAK'), (float) (getenv('RATE') ?: 60)));
     exit($ok ? 0 : 1);
