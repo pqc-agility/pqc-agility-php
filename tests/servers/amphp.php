@@ -33,8 +33,14 @@ function pqca_amphp_serve(Core $inherited): void
 {
     $core = new Core(PQCA_CONFIG);
     $pool = new ContextWorkerPool(2, new ContextWorkerFactory(__DIR__ . '/amphp-tasks.php'));
-    $server = SocketHttpServer::createForDirectAccess(new NullLogger(), enableCompression: false);
-    $server->expose('0.0.0.0:18110', (new BindContext())->withReusePort());
+    // AMPHP allows 10 connections per client address by default; behind a proxy, or for a load test
+    // from one address, raise it (benchmarks/servers.sh sets 1000).
+    $server = SocketHttpServer::createForDirectAccess(
+        new NullLogger(),
+        enableCompression: false,
+        connectionLimitPerIp: (int) (getenv('PQCA_AMPHP_CONNECTIONS_PER_IP') ?: 10),
+    );
+    $server->expose('0.0.0.0:18110', (new BindContext())->withReusePort()->withTcpNoDelay());
     $server->start(new ClosureRequestHandler(
         static function (Request $request) use ($core, $inherited, $pool): Response {
             $text = match ($request->getUri()->getQuery()) {
