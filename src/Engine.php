@@ -331,6 +331,53 @@ final class Engine extends Handle
         ]);
     }
 
+    /**
+     * Counts a per-person (Mode C) column's values by stored format, `$limit` rows per call:
+     * `committed` (tied to their data subject's key), `uncommitted` (written by `0.1.0-beta.4` and
+     * earlier; they open only while `subject_values.accept_v1` is true), and `unverifiable` (record
+     * keys and reasons, for example an altered value or an erased data subject). Only signatures are
+     * checked: no subject key is unwrapped and nothing is decrypted. `$layout` is as for
+     * `rotateBatch`.
+     *
+     * Before setting `accept_v1` to false, count each Mode C column, run a rotation job where
+     * `uncommitted` is not 0, and count again. Needs a native library released after
+     * `0.1.0-beta.5`; with an older one it fails with reason `unsupported`.
+     *
+     * ```php
+     * $sidecar = ['kind' => 'sidecar', 'table' => 'crypto_envelopes'];
+     * $count = $engine->countSubjectValues($sidecar, 'patients', 'date_of_birth', orgId: $orgId);
+     * if ($count['uncommitted'] > 0) {
+     *     echo $count['uncommitted'], " values in the old format: run a rotation job first\n";
+     * }
+     * ```
+     *
+     * Guide: https://pqcagility.dev/docs/guides/erasure/
+     *
+     * @param array<string, mixed> $layout
+     * @return array{committed: int, uncommitted: int, unverifiable: list<array<string, mixed>>}
+     */
+    public function countSubjectValues(
+        array $layout,
+        string $table,
+        string $column,
+        ?string $orgId = null,
+        int $limit = 1000,
+    ): array {
+        $total = ['committed' => 0, 'uncommitted' => 0, 'unverifiable' => []];
+        $after = null;
+        do {
+            $page = $this->call('count_subject_values', [
+                'layout' => $layout, 'table' => $table, 'column' => $column, 'org_id' => $orgId,
+                'after' => $after, 'limit' => $limit,
+            ]);
+            $total['committed'] += (int) $page['committed'];
+            $total['uncommitted'] += (int) $page['uncommitted'];
+            array_push($total['unverifiable'], ...$page['unverifiable']);
+            $after = $page['next_after'];
+        } while (!$page['done']);
+        return $total;
+    }
+
     public function clearWireCache(): void
     {
         $this->call('clear_wire_cache');

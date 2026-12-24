@@ -108,6 +108,13 @@ final class EngineTest extends TestCase
             }
             self::fail('a moved or changed value was opened');
         }
+        // The format count is for per-person (Mode C) columns only.
+        $this->assertReason('policy_not_supported', fn () => $engine->countSubjectValues(
+            ['kind' => 'sidecar', 'table' => 'crypto_envelopes'],
+            'customers',
+            'email',
+            $org,
+        ));
         $engine->close();
         $this->assertReason('closed', fn () => $engine->protectField('customers', 'email', ['x'], 'x'));
     }
