@@ -127,6 +127,11 @@ final class CoreTest extends TestCase
         $id = $this->core->verifySubjectField($keys, 'records', 'diagnosis', $row, $subject, $keyId, $v);
         self::assertSame('flu', $this->core->decryptSubjectField($id, $subjectKey));
         $this->assertReason('not_verified', fn () => $this->core->decryptSubjectField($id, $subjectKey));
+        // Another subject key (for example a swapped wrapped-key row): refused by the key
+        // commitment before anything is decrypted.
+        $otherKey = $this->core->generateKey('AES-256-CTR')['secret'];
+        $id = $this->core->verifySubjectField($keys, 'records', 'diagnosis', $row, $subject, $keyId, $v);
+        $this->assertReason('subject_key_mismatch', fn () => $this->core->decryptSubjectField($id, $otherKey));
     }
 
     public function testFileStreams(): void
