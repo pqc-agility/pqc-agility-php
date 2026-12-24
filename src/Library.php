@@ -16,48 +16,42 @@ final class Library
 {
     public const OK = 0;
 
+    /** The C ABI major version this package is written for (`PQCA_ABI_MAJOR` in the header). */
+    public const ABI_MAJOR = 2;
+
     public const CDEF = <<<'C'
-        typedef struct pqca_engine pqca_engine;
-        typedef struct pqca_provisioning pqca_provisioning;
-        typedef struct pqca_core pqca_core;
+        typedef uint64_t pqca_engine;
+        typedef uint64_t pqca_provisioning;
+        typedef uint64_t pqca_erasure;
+        typedef uint64_t pqca_core;
 
         const char *pqca_version(void);
+        int pqca_abi_major(void);
 
-        int pqca_engine_open(const char *config_json, pqca_engine **out, char **error_json);
-        void pqca_engine_close(pqca_engine *engine);
-        int pqca_engine_call(const pqca_engine *engine, const char *operation, const char *request_json,
+        int pqca_engine_open(const char *config_json, pqca_engine *out, char **error_json);
+        void pqca_engine_close(pqca_engine engine);
+        int pqca_engine_call(pqca_engine engine, const char *operation, const char *request_json,
                              char **response_json, char **error_json);
 
-        int pqca_provisioning_open(const char *config_json, pqca_provisioning **out, char **error_json);
-        void pqca_provisioning_close(pqca_provisioning *handle);
-        int pqca_provisioning_call(const pqca_provisioning *handle, const char *operation,
+        int pqca_provisioning_open(const char *config_json, pqca_provisioning *out, char **error_json);
+        void pqca_provisioning_close(pqca_provisioning handle);
+        int pqca_provisioning_call(pqca_provisioning handle, const char *operation,
                                    const char *request_json, char **response_json, char **error_json);
 
-        int pqca_core_open(const char *config_json, pqca_core **out, char **error_json);
-        void pqca_core_close(pqca_core *core);
-        int pqca_core_call(const pqca_core *core, const char *operation, const char *request_json,
+        int pqca_erasure_open(const char *config_json, pqca_erasure *out, char **error_json);
+        void pqca_erasure_close(pqca_erasure handle);
+        int pqca_erasure_call(pqca_erasure handle, const char *operation, const char *request_json,
+                              char **response_json, char **error_json);
+
+        int pqca_core_open(const char *config_json, pqca_core *out, char **error_json);
+        void pqca_core_close(pqca_core core);
+        int pqca_core_call(pqca_core core, const char *operation, const char *request_json,
                            char **response_json, char **error_json);
 
         void pqca_string_free(char *s);
         C;
 
-    /**
-     * The erasure functions, declared apart and loaded on first use: libraries up to 0.1.0-beta.4
-     * do not have them, and PHP's FFI refuses a library that lacks a declared function.
-     */
-    public const ERASURE_CDEF = <<<'C'
-        typedef struct pqca_erasure pqca_erasure;
-
-        int pqca_erasure_open(const char *config_json, pqca_erasure **out, char **error_json);
-        void pqca_erasure_close(pqca_erasure *handle);
-        int pqca_erasure_call(const pqca_erasure *handle, const char *operation, const char *request_json,
-                              char **response_json, char **error_json);
-
-        void pqca_string_free(char *s);
-        C;
-
     private static ?\FFI $ffi = null;
-    private static ?\FFI $erasure = null;
 
     private function __construct()
     {
@@ -69,23 +63,30 @@ final class Library
         return self::ffi()->pqca_version();
     }
 
-    /** The loaded library (loaded once per process or thread). */
+    /**
+     * The loaded library (loaded once per process or thread). A library built for another C ABI
+     * major version is refused (0.1.0-beta.4 and older have no pqca_abi_major).
+     */
     public static function ffi(): \FFI
     {
-        return self::$ffi ??= \FFI::cdef(self::CDEF, self::locate());
-    }
-
-    /** The erasure functions of the loaded library; fails with `unsupported` on older libraries. */
-    public static function erasureFfi(): \FFI
-    {
-        try {
-            return self::$erasure ??= \FFI::cdef(self::ERASURE_CDEF, self::locate());
-        } catch (\FFI\Exception) {
-            throw new PqcaException(
-                'unsupported',
-                'the installed native library has no erasure functions (released after 0.1.0-beta.4)',
-            );
+        if (self::$ffi === null) {
+            $path = self::locate();
+            try {
+                $ffi = \FFI::cdef(self::CDEF, $path);
+                $major = $ffi->pqca_abi_major();
+            } catch (\FFI\Exception) {
+                $major = 1;
+            }
+            if ($major !== self::ABI_MAJOR) {
+                throw new PqcaException(
+                    'unsupported',
+                    "the installed native library has C ABI {$major}; this package needs C ABI "
+                    . self::ABI_MAJOR . ': run vendor/bin/pqca-install',
+                );
+            }
+            self::$ffi = $ffi;
         }
+        return self::$ffi;
     }
 
     /**
@@ -95,9 +96,8 @@ final class Library
      * leaks its type in PHP's FFI (seen in 8.5 and 8.6), which a long-running worker would accumulate.
      *
      * @param \FFI\CData $text a `char *` output
-     * @param \FFI|null $ffi the declarations the string came from (default: the main ones)
      */
-    public static function take(\FFI\CData $text, ?\FFI $ffi = null): ?string
+    public static function take(\FFI\CData $text): ?string
     {
         if (\FFI::isNull($text)) {
             return null;
@@ -105,7 +105,7 @@ final class Library
         try {
             return \FFI::string($text);
         } finally {
-            ($ffi ?? self::ffi())->pqca_string_free($text);
+            self::ffi()->pqca_string_free($text);
         }
     }
 

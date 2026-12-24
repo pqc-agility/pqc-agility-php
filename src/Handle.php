@@ -5,8 +5,9 @@ declare(strict_types=1);
 namespace PqcAgility;
 
 /**
- * An open handle of the library. Create it in the request (or worker) that uses it: a handle must
- * not cross `fork()`, and cannot be cloned or serialized. It closes when it goes out of scope.
+ * An open handle of the library. Create it in the request (or worker) that uses it: the library
+ * refuses a handle used after `fork()` (reason `forked`), and a handle cannot be cloned or
+ * serialized. It closes when it goes out of scope.
  */
 abstract class Handle
 {
@@ -22,8 +23,8 @@ abstract class Handle
      */
     private static array $operations = [];
 
-    private ?\FFI\CData $handle;
-    private readonly int $pid;
+    /** The library's number for the handle; the library checks every use. */
+    private ?int $handle = null;
 
     /**
      * @param array<string, mixed> $config a deployment configuration
@@ -31,8 +32,8 @@ abstract class Handle
      */
     final public function __construct(array $config)
     {
-        $ffi = static::library();
-        $out = $ffi->new('pqca_' . static::KIND . ' *');
+        $ffi = Library::ffi();
+        $out = $ffi->new('pqca_' . static::KIND);
         $error = $ffi->new('char *');
         $code = $ffi->{'pqca_' . static::KIND . '_open'}(
             self::encode($config),
@@ -42,8 +43,7 @@ abstract class Handle
         if ($code !== Library::OK) {
             throw self::failure($code, $error);
         }
-        $this->handle = $out;
-        $this->pid = (int) getmypid();
+        $this->handle = $out->cdata;
     }
 
     /**
@@ -54,11 +54,8 @@ abstract class Handle
      */
     final public function call(string $operation, #[\SensitiveParameter] array $request = []): array
     {
-        if (!isset($this->handle)) {
+        if ($this->handle === null) {
             throw new PqcaException('closed', 'the handle is closed');
-        }
-        if ($this->pid !== getmypid()) {
-            throw new PqcaException('forked', 'open the handle in the process that uses it');
         }
         if (str_contains($operation, "\0")) {
             throw new PqcaException('invalid_request', 'operation name');
@@ -79,7 +76,7 @@ abstract class Handle
                 throw new PqcaException(
                     'unsupported',
                     'the native library ' . Library::version() . ' has no ' . static::KIND
-                    . " operation {$operation}",
+                    . ' operation ' . self::shown($operation),
                 );
             }
         }
@@ -92,7 +89,7 @@ abstract class Handle
      */
     private function raw(string $operation, #[\SensitiveParameter] array $request): array
     {
-        $ffi = static::library();
+        $ffi = Library::ffi();
         $response = $ffi->new('char *');
         $error = $ffi->new('char *');
         $code = $ffi->{'pqca_' . static::KIND . '_call'}(
@@ -102,28 +99,24 @@ abstract class Handle
             \FFI::addr($response),
             \FFI::addr($error),
         );
-        $text = Library::take($response, static::library());
+        $text = Library::take($response);
         if ($code !== Library::OK) {
             throw self::failure($code, $error);
         }
         return $text === null ? [] : json_decode($text, true, 512, JSON_THROW_ON_ERROR | JSON_BIGINT_AS_STRING);
     }
 
-    /** Releases the handle; later calls fail with reason `closed`. */
+    /**
+     * Releases the handle; later calls fail with reason `closed`. In a child process after
+     * `fork()` the library releases nothing shared with the parent. Closing twice does nothing.
+     */
     final public function close(): void
     {
-        $handle = $this->handle ?? null;
+        $handle = $this->handle;
         $this->handle = null;
-        // A forked child shares the parent's connections: only the opening process closes them.
-        if ($handle !== null && $this->pid === getmypid()) {
-            static::library()->{'pqca_' . static::KIND . '_close'}($handle);
+        if ($handle !== null) {
+            Library::ffi()->{'pqca_' . static::KIND . '_close'}($handle);
         }
-    }
-
-    /** The declarations this handle's functions are in. */
-    protected static function library(): \FFI
-    {
-        return Library::ffi();
     }
 
     final public function __destruct()
@@ -143,7 +136,7 @@ abstract class Handle
     /** @return array<string, string> nothing sensitive in dumps */
     final public function __debugInfo(): array
     {
-        return ['state' => isset($this->handle) ? 'open' : 'closed'];
+        return ['state' => $this->handle !== null ? 'open' : 'closed'];
     }
 
     final protected static function b64(#[\SensitiveParameter] string $bytes): string
@@ -161,6 +154,15 @@ abstract class Handle
     }
 
     /** @param array<string, mixed> $value */
+    /**
+     * An operation name for an error message: echoed only when it looks like one (lowercase
+     * letters and `_`, at most 40 characters), so a secret passed by mistake is never echoed.
+     */
+    private static function shown(string $name): string
+    {
+        return preg_match('/^[a-z_]{1,40}$/D', $name) === 1 ? $name : '(name not shown)';
+    }
+
     private static function encode(#[\SensitiveParameter] array $value): string
     {
         try {
@@ -173,7 +175,7 @@ abstract class Handle
 
     private static function failure(int $code, \FFI\CData $error): PqcaException
     {
-        $text = Library::take($error, static::library());
+        $text = Library::take($error);
         $e = $text === null ? null : json_decode($text, true);
         if (!is_array($e)) {
             return new PqcaException('internal', "call failed with status {$code}");

@@ -31,12 +31,15 @@ final class BindingTest extends TestCase
             sort($found);
             return $found;
         };
-        $declared = array_values(array_unique([
-            ...$declarations(Library::CDEF),
-            ...$declarations(Library::ERASURE_CDEF),
-        ]));
-        sort($declared);
-        self::assertSame($declarations($header), $declared);
+        self::assertSame($declarations($header), $declarations(Library::CDEF));
+        // Typedefs too: the handle type is part of every declaration.
+        $typedefs = static function (string $text): array {
+            preg_match_all('~typedef [^;]*\bpqca_[a-z_]+\s*;~', $text, $m);
+            $found = array_map(static fn (string $t): string => preg_replace('~\s+~', ' ', $t), $m[0]);
+            sort($found);
+            return $found;
+        };
+        self::assertSame($typedefs($header), $typedefs(Library::CDEF));
     }
 
     public function testEveryMethodNamesAnOperationOfTheLibrary(): void
@@ -66,13 +69,16 @@ final class BindingTest extends TestCase
         self::assertMatchesRegularExpression('/^\d+\.\d+$/', $r['abi']);
         $e = $this->assertReason('unsupported', fn () => $core->call('not_an_operation'));
         self::assertStringContainsString('not_an_operation', $e->detail);
+        // Text that does not look like an operation name (a key put in the wrong place) is not echoed.
+        $e = $this->assertReason('unsupported', fn () => $core->call('00112233445566778899aabbccddeeff'));
+        self::assertStringNotContainsString('00112233', $e->detail);
     }
 
     public function testEveryHandleInTheHeaderHasAClass(): void
     {
-        // A handle the core adds (typedef struct pqca_x pqca_x) must get a class here too.
+        // A handle the core adds (typedef uint64_t pqca_x) must get a class here too.
         $header = file_get_contents(self::rust() . '/crates/pqc-agility-ffi/include/pqc_agility.h');
-        preg_match_all('~typedef struct pqca_([a-z_]+) pqca_\1;~', $header, $m);
+        preg_match_all('~typedef uint64_t pqca_([a-z_]+);~', $header, $m);
         $handles = $m[1];
         sort($handles);
         $kinds = [];

@@ -43,7 +43,7 @@ examples/run.sh                        # every example
 RUNTIME=nerdctl examples/run.sh messages
 ```
 
-`erasure` and `rotation` need a native library released after 0.1.0-beta.4 (the next release), or one built from the pinned Rust core (`rust/`) and named in `PQCA_LIBRARY`. With an older library everything else works, and `new Erasure()` fails with reason `unsupported`. From the next release on, each handle also reports its operations, and a method whose operation the loaded library lacks fails with reason `unsupported` instead of `invalid_request`.
+The package needs a native library with C ABI 2 (0.1.0-beta.5 or later), or one built from the pinned Rust core (`rust/`) and named in `PQCA_LIBRARY`; it refuses an older library with reason `unsupported`. A method whose operation the loaded library lacks fails with reason `unsupported`.
 
 ## Classes
 
@@ -76,7 +76,7 @@ PHP does not support preloading on Windows.
 
 ### Handles and processes
 
-Create handles in the request or worker that uses them. A handle cannot be used after `fork()`, cloned, or serialized. Each handle has its own database connections and caches, so a long-running worker can keep one open. Under PHP-FPM each request opens its own.
+Create handles in the request or worker that uses them. The library refuses a handle used in a child after `fork()` (reason `forked`), and closing it there leaves the parent's connections alone; a handle cannot be cloned or serialized. Each handle has its own database connections and caches, so a long-running worker can keep one open. Under PHP-FPM each request opens its own.
 
 ## Build and test
 

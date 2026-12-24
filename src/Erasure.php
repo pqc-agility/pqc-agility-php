@@ -13,12 +13,6 @@ final class Erasure extends Handle
 {
     protected const KIND = 'erasure';
 
-    /** Declared apart: older libraries do not have the erasure functions. */
-    protected static function library(): \FFI
-    {
-        return Library::erasureFfi();
-    }
-
     /**
      * Records a retention rule (`$keyLabel` null: every label): keep until a date
      * (`until: 'YYYY-MM-DD'`), or for `$days` after the application reports `$trigger`. Returns the
