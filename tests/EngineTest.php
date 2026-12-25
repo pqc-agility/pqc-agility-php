@@ -61,11 +61,13 @@ final class EngineTest extends TestCase
     public function testListAndMoveTransitionActions(): void
     {
         $org = self::uuid7();
+        $admin = new Provisioning(self::config('PQCA_PHP_POL'));
+        // A new key version is checked against the tenant's profile, so the tenant needs one.
+        $admin->assignProfile('NIST_FIPS', '2026-01-01', self::actor(), $org);
         $prov = new Provisioning(self::config('PQCA_PHP_PROV'));
         $prov->addKeyVersion('php-pre-hybrid', self::actor(), $org);
-        $admin = new Provisioning(self::config('PQCA_PHP_POL'));
         // The tenant then follows a profile that asks for hybrids: version 1 draws findings.
-        $admin->assignProfile('EU_BSI_HYBRID', '2026-01-01', self::actor(), $org);
+        $admin->assignProfile('EU_BSI_HYBRID', '2026-12-01', self::actor(), $org);
         $report = $admin->evaluatePolicy('2026-12-25', self::actor());
         self::assertSame(0, $report['closed']);
         $mine = $admin->listActions(orgId: $org, keyLabel: 'php-pre-hybrid');
