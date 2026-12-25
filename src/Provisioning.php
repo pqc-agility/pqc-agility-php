@@ -175,7 +175,9 @@ final class Provisioning extends Handle
 
     /**
      * Transition actions, oldest first: by default the open ones (proposed, approved, in
-     * progress). Page with `$after`, the last `action_id` seen; at most 500 a call.
+     * progress). Page with `$after`, the last `action_id` seen; at most 500 a call. Needs a
+     * native library released after `0.1.0-beta.5`, as does `setActionState`; with an older one
+     * both fail with reason `unsupported`.
      *
      * Example:
      *
