@@ -162,13 +162,54 @@ final class Provisioning extends Handle
     }
 
     /**
-     * Evaluates active key versions against their profiles; records transition actions.
+     * Evaluates active key versions against their profiles; records transition actions. Open
+     * actions about a key version that a rotation has since cut over become `done` (`closed` in
+     * the report). Needs the policy administration credential.
      *
      * @return array<string, int>
      */
     public function evaluatePolicy(string $asOf, Actor $actor): array
     {
         return $this->call('evaluate_policy', ['as_of' => $asOf, 'actor' => $actor]);
+    }
+
+    /**
+     * Transition actions, oldest first: by default the open ones (proposed, approved, in
+     * progress). Page with `$after`, the last `action_id` seen; at most 500 a call.
+     *
+     * Example:
+     *
+     * ```php
+     * $open = $provisioning->listActions(keyLabel: 'customer-pii');
+     * ```
+     *
+     * @param list<string>|null $states
+     * @return list<array<string, mixed>>
+     */
+    public function listActions(
+        ?array $states = null,
+        ?string $orgId = null,
+        ?string $keyLabel = null,
+        ?string $after = null,
+        int $limit = 100,
+    ): array {
+        $request = ['org_id' => $orgId, 'key_label' => $keyLabel, 'after' => $after, 'limit' => $limit];
+        if ($states !== null) {
+            $request['states'] = array_values($states);
+        }
+        return $this->call('list_actions', $request)['actions'];
+    }
+
+    /**
+     * Moves a transition action on: proposed to approved or dismissed; approved to in_progress,
+     * done or dismissed; in_progress to done or dismissed. Needs the policy administration
+     * credential; the database refuses the provisioning one (`store_refused`).
+     */
+    public function setActionState(string $actionId, string $state, string $reason, Actor $actor): void
+    {
+        $this->call('set_action_state', [
+            'action_id' => $actionId, 'state' => $state, 'reason' => $reason, 'actor' => $actor,
+        ]);
     }
 
     /**

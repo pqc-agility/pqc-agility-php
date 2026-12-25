@@ -58,6 +58,34 @@ final class EngineTest extends TestCase
         self::fail('expected a PqcaException');
     }
 
+    public function testListAndMoveTransitionActions(): void
+    {
+        $org = self::uuid7();
+        $prov = new Provisioning(self::config('PQCA_PHP_PROV'));
+        $prov->addKeyVersion('php-pre-hybrid', self::actor(), $org);
+        $admin = new Provisioning(self::config('PQCA_PHP_POL'));
+        // The tenant then follows a profile that asks for hybrids: version 1 draws findings.
+        $admin->assignProfile('EU_BSI_HYBRID', '2026-01-01', self::actor(), $org);
+        $report = $admin->evaluatePolicy('2026-12-25', self::actor());
+        self::assertSame(0, $report['closed']);
+        $mine = $admin->listActions(orgId: $org, keyLabel: 'php-pre-hybrid');
+        self::assertNotEmpty($mine);
+        foreach ($mine as $a) {
+            self::assertSame(['proposed', 1], [$a['state'], $a['key_version']]);
+        }
+        self::assertSame(array_slice($mine, 0, 1), $admin->listActions(orgId: $org, keyLabel: 'php-pre-hybrid', limit: 1));
+        $id = $mine[0]['action_id'];
+        $admin->setActionState($id, 'approved', 'rotate to a hybrid', self::actor());
+        $approved = $admin->listActions(['approved'], $org, 'php-pre-hybrid');
+        self::assertSame([$id], array_column($approved, 'action_id'));
+        self::assertSame('rotate to a hybrid', $approved[0]['state_reason']);
+        $this->assertReason('transition_not_allowed', fn () => $admin->setActionState($id, 'proposed', 'undo', self::actor()));
+        $this->assertReason('invalid_request', fn () => $admin->listActions(limit: 0));
+        // Reading needs no more than the provisioning credential; changing is refused.
+        self::assertCount(count($mine), $prov->listActions(['proposed', 'approved'], $org, 'php-pre-hybrid'));
+        $this->assertReason('store_refused', fn () => $prov->setActionState($id, 'done', 'rotated', self::actor()));
+    }
+
     public function testProvisionProtectSearchOpen(): void
     {
         [$org, $service] = [self::uuid7(), 'php-' . substr(self::uuid7(), 24)];
