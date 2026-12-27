@@ -8,6 +8,8 @@ says what to check when you update. Changes in the Rust core itself are in its
 
 ## [Unreleased]
 
+## [0.1.0-beta.8] - 2026-12-27
+
 ### Changed
 - **Requests the package refuses before a call follow the C ABI contract** (interface contracts,
   Section 4.6), with the same reasons and messages as every other language package:
@@ -60,7 +62,8 @@ says what to check when you update. Changes in the Rust core itself are in its
 
 First release on Packagist.
 
-[Unreleased]: https://github.com/pqc-agility/pqc-agility-php/compare/v0.1.0-beta.7...HEAD
+[Unreleased]: https://github.com/pqc-agility/pqc-agility-php/compare/v0.1.0-beta.8...HEAD
+[0.1.0-beta.8]: https://github.com/pqc-agility/pqc-agility-php/compare/v0.1.0-beta.7...v0.1.0-beta.8
 [0.1.0-beta.7]: https://github.com/pqc-agility/pqc-agility-php/compare/v0.1.0-beta.6...v0.1.0-beta.7
 [0.1.0-beta.6]: https://github.com/pqc-agility/pqc-agility-php/compare/v0.1.0-beta.5...v0.1.0-beta.6
 [0.1.0-beta.5]: https://github.com/pqc-agility/pqc-agility-php/compare/v0.1.0-beta.4...v0.1.0-beta.5
