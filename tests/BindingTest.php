@@ -137,6 +137,13 @@ final class BindingTest extends TestCase
         self::assertStringNotContainsString('secret', $e->getMessage());
         self::assertNull($e->getPrevious());
         $this->assertReason('unsupported', fn () => $core->call('no_such_operation'));
+        // JSON has no NaN or infinity.
+        foreach ([INF, -INF, NAN] as $n) {
+            $e = $this->assertReason('invalid_request', fn () => $core->call('random_bytes', ['length' => $n]));
+            self::assertStringContainsString('NaN or infinite', $e->getMessage());
+        }
+        // Text inside a request is escaped, so a NUL there reaches the library intact.
+        self::assertSame(32, strlen($core->digest('SHA-256', "a\0b")));
     }
 
     public function testSecretsStayOutOfStackTraces(): void

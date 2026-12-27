@@ -168,8 +168,9 @@ abstract class Handle
         try {
             return json_encode((object) $value, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
         } catch (\JsonException) {
-            // The original message and trace could carry the value.
-            throw new PqcaException('invalid_request', 'the request is not valid UTF-8 JSON');
+            // The original message and trace could carry the value. JSON has no NaN or infinity,
+            // and its text must be UTF-8.
+            throw new PqcaException('invalid_request', 'the request cannot be written as JSON: text that is not UTF-8, or a number that is NaN or infinite');
         }
     }
 
