@@ -57,9 +57,6 @@ abstract class Handle
         if ($this->handle === null) {
             throw new PqcaException('closed', 'the handle is closed');
         }
-        if (str_contains($operation, "\0")) {
-            throw new PqcaException('invalid_request', 'operation name');
-        }
         if ($operation !== 'operations') {
             if (!array_key_exists(static::KIND, self::$operations)) {
                 try {
@@ -75,7 +72,7 @@ abstract class Handle
             if ($known !== null && !in_array($operation, $known, true)) {
                 throw new PqcaException(
                     'unsupported',
-                    'the native library ' . Library::version() . ' has no ' . static::KIND
+                    'the native library ' . Library::version() . ' has no pqca_' . static::KIND
                     . ' operation ' . self::shown($operation),
                 );
             }
@@ -89,13 +86,19 @@ abstract class Handle
      */
     private function raw(string $operation, #[\SensitiveParameter] array $request): array
     {
+        $json = self::encode($request);
+        // The adapter's last safety net (interface contracts, Section 4.6): a C string ends at its
+        // first NUL. Only an operation name can hold one (JSON writes NUL in text as \u0000).
+        if (str_contains($operation, "\0")) {
+            throw new PqcaException('invalid_request', 'text contains a NUL character');
+        }
         $ffi = Library::ffi();
         $response = $ffi->new('char *');
         $error = $ffi->new('char *');
         $code = $ffi->{'pqca_' . static::KIND . '_call'}(
             $this->handle,
             $operation,
-            self::encode($request),
+            $json,
             \FFI::addr($response),
             \FFI::addr($error),
         );
@@ -163,15 +166,58 @@ abstract class Handle
         return preg_match('/^[a-z_]{1,40}$/D', $name) === 1 ? $name : '(name not shown)';
     }
 
+    private const MAX_DEPTH = 127;
+    private const NO_JSON_FORM = 'a value in the request has no JSON form';
+
+    /**
+     * A request (or configuration) as JSON, after the adapter's refusals 3 and 4 (interface
+     * contracts, Section 4.6): values with no JSON form the core accepts, and nesting past 127
+     * levels. Messages never carry the value.
+     */
     private static function encode(#[\SensitiveParameter] array $value): string
     {
+        self::check($value, 0);
         try {
             return json_encode((object) $value, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
         } catch (\JsonException) {
-            // The original message and trace could carry the value. JSON has no NaN or infinity,
-            // and its text must be UTF-8.
-            throw new PqcaException('invalid_request', 'the request cannot be written as JSON: text that is not UTF-8, or a number that is NaN or infinite');
+            throw new PqcaException('invalid_request', self::NO_JSON_FORM);
         }
+    }
+
+    private static function check(#[\SensitiveParameter] mixed $v, int $depth): void
+    {
+        if ($v instanceof \JsonSerializable) {
+            $v = $v->jsonSerialize(); // a value that writes itself (Actor) is checked as what it writes
+        }
+        if ($v === null || is_bool($v) || is_int($v)) {
+            return; // PHP integers are 64-bit: always within the range of a double
+        }
+        if (is_float($v)) {
+            if (!is_finite($v)) {
+                throw new PqcaException('invalid_request', self::NO_JSON_FORM);
+            }
+            return;
+        }
+        if (is_string($v)) {
+            if (!mb_check_encoding($v, 'UTF-8')) {
+                throw new PqcaException('invalid_request', self::NO_JSON_FORM);
+            }
+            return;
+        }
+        if (is_array($v) || $v instanceof \stdClass) {
+            if ($depth + 1 > self::MAX_DEPTH) {
+                throw new PqcaException('invalid_request', 'the request is nested more than 127 levels');
+            }
+            foreach ((array) $v as $k => $x) {
+                // Integer keys are numeric text PHP turned into integers; JSON writes them back as text.
+                if (is_string($k) && !mb_check_encoding($k, 'UTF-8')) {
+                    throw new PqcaException('invalid_request', self::NO_JSON_FORM);
+                }
+                self::check($x, $depth + 1);
+            }
+            return;
+        }
+        throw new PqcaException('invalid_request', self::NO_JSON_FORM); // resources, closures, other objects
     }
 
     private static function failure(int $code, \FFI\CData $error): PqcaException

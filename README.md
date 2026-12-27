@@ -90,6 +90,8 @@ PQCA_LIBRARY="$PWD/rust/target/debug/libpqc_agility.so" vendor/bin/phpunit
 
 Tests that need PostgreSQL are skipped unless `PQCA_TEST_PG_HOST` and `PQCA_TEST_PG_PORT` are set; CI runs them.
 
+**Conformance.** This package is the PHP adapter for the C ABI ([interface contracts, Section 4.6](https://github.com/pqc-agility/spec/blob/main/interfaces/contracts.md#46-inbound-port-the-c-abi)), in three layers: loader, boundary and facades. Its tests run the spec's [`binding-requests-v1`](https://github.com/pqc-agility/spec/blob/main/conformance/bindings/binding-requests-v1.json) from the `rust` submodule, so it refuses the same requests, with the same reasons and messages, as every other language package.
+
 ## Security
 
 See [SECURITY.md](SECURITY.md). Licence: Apache-2.0.
