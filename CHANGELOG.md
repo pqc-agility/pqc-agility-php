@@ -1,0 +1,68 @@
+# Changelog
+
+Changes that matter to applications using this package. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
+[Semantic Versioning](https://semver.org/). Before 1.0, a beta may change behaviour: each entry
+says what to check when you update. Changes in the Rust core itself are in its
+[changelog](https://github.com/pqc-agility/pqc-agility-rust/blob/main/CHANGELOG.md).
+
+## [Unreleased]
+
+### Changed
+- **Requests the package refuses before a call follow the C ABI contract** (interface contracts,
+  Section 4.6), with the same reasons and messages as every other language package:
+  - an operation name not in the library's list, even one containing a NUL character, is
+    `unsupported` (a NUL name was `invalid_request`);
+  - NaN, infinity, text that is not UTF-8, resources, closures and other objects with no JSON
+    form are `invalid_request`, "a value in the request has no JSON form";
+  - more than 127 nested arrays or objects are `invalid_request`, "the request is nested more than
+    127 levels".
+
+  **Check:** code that compared error messages; compare `reason` instead.
+- The package no longer needs the mbstring extension for any check.
+
+### Added
+- Tests run the shared suite `binding-requests-v1` from the specification.
+
+## [0.1.0-beta.7] - 2026-12-26
+
+### Changed
+- The Rust core and native library at 0.1.0-beta.7: requests refuse fields their operation does
+  not read, and `decryption_key_missing` (see the core's changelog).
+
+## [0.1.0-beta.6] - 2026-12-25
+
+### Added
+- `Provisioning::listActions` and `setActionState`: transition actions without SQL.
+- `Engine::countSubjectValues`: Mode C values by format, before `accept_v1` is turned off.
+- Tested with AMPHP (Revolt event loop): Core on the loop, Engine in amphp/parallel workers.
+
+## [0.1.0-beta.5] - 2026-12-24
+
+### Changed
+- **C ABI 2:** needs the native library 0.1.0-beta.5 or later; each handle's operations are asked
+  from the library, and a missing one is `unsupported`.
+
+### Added
+- Signed audit checkpoints: `writeCheckpoint`, `checkpoints`, `verifyAuditChainWith`,
+  `generateCheckpointKey`.
+- Erasure and key rotation; example programs.
+
+## [0.1.0-beta.3] - 2026-12-21
+
+### Fixed
+- Memory growth in long-running workers (Workerman, Swoole, FrankenPHP).
+
+### Added
+- Alpine Linux: the installer and tests. Tested behind nginx with PHP-FPM.
+
+## [0.1.0-beta.2] - 2026-12-21
+
+First release on Packagist.
+
+[Unreleased]: https://github.com/pqc-agility/pqc-agility-php/compare/v0.1.0-beta.7...HEAD
+[0.1.0-beta.7]: https://github.com/pqc-agility/pqc-agility-php/compare/v0.1.0-beta.6...v0.1.0-beta.7
+[0.1.0-beta.6]: https://github.com/pqc-agility/pqc-agility-php/compare/v0.1.0-beta.5...v0.1.0-beta.6
+[0.1.0-beta.5]: https://github.com/pqc-agility/pqc-agility-php/compare/v0.1.0-beta.4...v0.1.0-beta.5
+[0.1.0-beta.3]: https://github.com/pqc-agility/pqc-agility-php/compare/v0.1.0-beta.2...v0.1.0-beta.3
+[0.1.0-beta.2]: https://github.com/pqc-agility/pqc-agility-php/releases/tag/v0.1.0-beta.2
