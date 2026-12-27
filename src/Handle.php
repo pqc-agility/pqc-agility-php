@@ -199,7 +199,7 @@ abstract class Handle
             return;
         }
         if (is_string($v)) {
-            if (!mb_check_encoding($v, 'UTF-8')) {
+            if (preg_match('//u', $v) !== 1) {
                 throw new PqcaException('invalid_request', self::NO_JSON_FORM);
             }
             return;
@@ -210,7 +210,7 @@ abstract class Handle
             }
             foreach ((array) $v as $k => $x) {
                 // Integer keys are numeric text PHP turned into integers; JSON writes them back as text.
-                if (is_string($k) && !mb_check_encoding($k, 'UTF-8')) {
+                if (is_string($k) && preg_match('//u', $k) !== 1) {
                     throw new PqcaException('invalid_request', self::NO_JSON_FORM);
                 }
                 self::check($x, $depth + 1);
