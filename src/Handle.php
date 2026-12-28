@@ -32,6 +32,10 @@ abstract class Handle
      */
     final public function __construct(array $config)
     {
+        if (static::KIND === 'engine' && !array_key_exists('language_runtime', $config)) {
+            // The engine records the runtime in the provider inventory (the CBOM's modules).
+            $config['language_runtime'] = 'PHP ' . PHP_VERSION;
+        }
         $ffi = Library::ffi();
         $out = $ffi->new('pqca_' . static::KIND);
         $error = $ffi->new('char *');

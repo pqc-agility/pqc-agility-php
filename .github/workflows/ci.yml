@@ -65,6 +65,11 @@ jobs:
           PQCA_TEST_PG_HOST: 127.0.0.1
           PQCA_TEST_PG_PORT: "15432"
           PQCA_TEST_PG_CA_FILE: /tmp/pg-tls/ca.crt
+      - name: The engine recorded this package's runtime in the provider inventory
+        run: |
+          docker exec pqca-postgres psql -U postgres -d pqca -Atc \
+            "SELECT DISTINCT language_runtime FROM security_keys.crypto_provider_inventory ORDER BY 1" | tee /tmp/runtimes
+          grep -Eq '^PHP 8\.[0-9]+\.[0-9]+' /tmp/runtimes
       - name: The example programs (examples/), each part as its own database user
         # One PHP version is enough; each example exits non-zero when a result or an expected
         # refusal is wrong.

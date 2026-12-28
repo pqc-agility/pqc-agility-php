@@ -76,7 +76,7 @@ PHP does not support preloading on Windows.
 
 ### Handles and processes
 
-Create handles in the request or worker that uses them. The library refuses a handle used in a child after `fork()` (reason `forked`), and closing it there leaves the parent's connections alone; a handle cannot be cloned or serialized. Each handle has its own database connections and caches, so a long-running worker can keep one open. Under PHP-FPM each request opens its own.
+Create handles in the request or worker that uses them. The library refuses a handle used in a child after `fork()` (reason `forked`), and closing it there leaves the parent's connections alone; a handle cannot be cloned or serialized. Each handle has its own database connections and caches, so a long-running worker (RoadRunner, FrankenPHP worker mode, Swoole, a queue consumer) should open one and keep it. Under PHP-FPM each request opens its own: that costs a database connection (with its TLS handshake) and a key lookup per request, as nothing is cached between requests. The engine's provider inventory adds no rows in either case: it keeps one row per distinct observation and refreshes its time at most hourly.
 
 ## Build and test
 
