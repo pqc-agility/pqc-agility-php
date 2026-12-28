@@ -57,6 +57,31 @@ final class Library
     {
     }
 
+    /**
+     * Why FFI refused to load the library. PHP's default `ffi.enable=preload` allows FFI only on the
+     * command line and in preloaded files, so a web server that does not preload the package
+     * lands here; so does a library from 0.1.0-beta.4 or older, which lacks pqca_abi_major.
+     */
+    private static function loadError(\FFI\Exception $e, string $path): PqcaException
+    {
+        if (str_contains($e->getMessage(), 'ffi.enable')) {
+            return new PqcaException(
+                'unsupported',
+                'PHP allows FFI here only in preloaded files (ffi.enable=' . ini_get('ffi.enable') . '): '
+                . 'preload this package with opcache.preload=vendor/pqc-agility/pqc-agility/preload.php, '
+                . 'see https://pqcagility.dev/docs/php/#in-applications',
+            );
+        }
+        if (str_contains($e->getMessage(), 'pqca_abi_major')) {
+            return new PqcaException(
+                'unsupported',
+                'the installed native library has C ABI 1; this package needs C ABI '
+                . self::ABI_MAJOR . ': run vendor/bin/pqca-install',
+            );
+        }
+        return new PqcaException('library_not_found', "the native library at {$path} could not be loaded");
+    }
+
     /** The library version. */
     public static function version(): string
     {
@@ -73,6 +98,10 @@ final class Library
             $path = self::locate();
             try {
                 $ffi = \FFI::cdef(self::CDEF, $path);
+            } catch (\FFI\Exception $e) {
+                throw self::loadError($e, $path);
+            }
+            try {
                 $major = $ffi->pqca_abi_major();
             } catch (\FFI\Exception) {
                 $major = 1;

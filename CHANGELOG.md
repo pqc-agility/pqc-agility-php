@@ -8,6 +8,14 @@ says what to check when you update. Changes in the Rust core itself are in its
 
 ## [Unreleased]
 
+### Fixed
+- **A web server that does not preload the package now gets the right error.** With PHP's default
+  `ffi.enable=preload`, FFI works only on the command line and in preloaded files; the package
+  reported this as "the installed native library has C ABI 1 … run vendor/bin/pqca-install", which
+  could not help. It now says that FFI is limited to preloaded files and how to preload the package
+  (reason `unsupported`, as before). A library that cannot be loaded at all is `library_not_found`.
+  Nothing to change in working applications.
+
 ## [0.1.0-beta.8] - 2026-12-27
 
 ### Changed
