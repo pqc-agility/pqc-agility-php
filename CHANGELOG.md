@@ -8,6 +8,14 @@ says what to check when you update. Changes in the Rust core itself are in its
 
 ## [Unreleased]
 
+### Changed (from the Rust core)
+- **Public key fingerprints:** `publicKeys` gives each key's `fingerprint` (SHA-256, 64 lowercase hex
+  characters); `importCounterpartyKeys` checks a key against a `fingerprint` given with it and refuses a mismatch
+  with `fingerprint_mismatch`.
+- **Clearer store errors:** a database failure inside a cryptographic operation names the
+  application table and the SQLSTATE, for example `table wire_replay_guard in the application
+  schema: undefined table (SQLSTATE 42P01)`. Cryptographic failures still give only their reason.
+
 ### Fixed
 - **A web server that does not preload the package now gets the right error.** With PHP's default
   `ffi.enable=preload`, FFI works only on the command line and in preloaded files; the package

@@ -218,6 +218,8 @@ final class Engine extends Handle
      * // Read from the key metadata only: no private key is loaded.
      * $keys = $engine->publicKeys('payments-in', 1, orgId: $orgId);
      * // Give $keys to the partner, who registers them with Provisioning::importCounterpartyKeys().
+     * // Each key carries its 'fingerprint' (SHA-256, 64 lowercase hex characters): read it
+     * // to the partner over a second channel, such as a call, so they can check the key.
      * ```
      *
      * Guide: https://pqcagility.dev/docs/guides/messages/

@@ -92,8 +92,12 @@ final class Provisioning extends Handle
      *
      * Guide: https://pqcagility.dev/docs/guides/messages/
      *
-     * @param array<string, string>|null $encryption `cipher`, `kem_algorithm`, `public_key_b64`
-     * @param array<string, string>|null $signature `algorithm`, `public_key_b64`
+     * When a key has a `fingerprint`, the key is checked against it and refused with
+     * `fingerprint_mismatch` if it differs: set it to the fingerprint the partner confirmed over
+     * a second channel.
+     *
+     * @param array<string, string>|null $encryption `cipher`, `kem_algorithm`, `public_key_b64`, optional `fingerprint`
+     * @param array<string, string>|null $signature `algorithm`, `public_key_b64`, optional `fingerprint`
      */
     public function importCounterpartyKeys(
         string $counterpartyId,
