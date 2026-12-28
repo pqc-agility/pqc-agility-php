@@ -8,6 +8,8 @@ says what to check when you update. Changes in the Rust core itself are in its
 
 ## [Unreleased]
 
+## [0.1.0-beta.9] - 2026-12-28
+
 ### Changed (from the Rust core)
 - **Public key fingerprints:** `publicKeys` gives each key's `fingerprint` (SHA-256, 64 lowercase hex
   characters); `importCounterpartyKeys` checks a key against a `fingerprint` given with it and refuses a mismatch
@@ -15,6 +17,8 @@ says what to check when you update. Changes in the Rust core itself are in its
 - **Clearer store errors:** a database failure inside a cryptographic operation names the
   application table and the SQLSTATE, for example `table wire_replay_guard in the application
   schema: undefined table (SQLSTATE 42P01)`. Cryptographic failures still give only their reason.
+- **Versions as digit strings:** `key_version` and `row_version` may be given as a string of
+  digits (`"7"`), as database drivers return `bigint` columns (PDO returns them as strings); anything else is still refused.
 
 ### Fixed
 - **A web server that does not preload the package now gets the right error.** With PHP's default
@@ -78,7 +82,8 @@ says what to check when you update. Changes in the Rust core itself are in its
 
 First release on Packagist.
 
-[Unreleased]: https://github.com/pqc-agility/pqc-agility-php/compare/v0.1.0-beta.8...HEAD
+[Unreleased]: https://github.com/pqc-agility/pqc-agility-php/compare/v0.1.0-beta.9...HEAD
+[0.1.0-beta.9]: https://github.com/pqc-agility/pqc-agility-php/compare/v0.1.0-beta.8...v0.1.0-beta.9
 [0.1.0-beta.8]: https://github.com/pqc-agility/pqc-agility-php/compare/v0.1.0-beta.7...v0.1.0-beta.8
 [0.1.0-beta.7]: https://github.com/pqc-agility/pqc-agility-php/compare/v0.1.0-beta.6...v0.1.0-beta.7
 [0.1.0-beta.6]: https://github.com/pqc-agility/pqc-agility-php/compare/v0.1.0-beta.5...v0.1.0-beta.6
