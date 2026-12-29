@@ -228,11 +228,13 @@ final class Core extends Handle
      * Verifies and opens a sealed object from the seekable stream `$source` into `$target`;
      * returns the plaintext length. The file signature is verified before any decryption, and each
      * chunk is checked before its plaintext is written. If this throws, discard what was written.
+     * With `$fileId` (the file_id stored with the object's reference), another file, even a valid
+     * one under the same keys, fails with context_mismatch before anything is written.
      *
      * @param resource $source
      * @param resource $target
      */
-    public function openFile(string $keysId, $source, $target): int
+    public function openFile(string $keysId, $source, $target, ?string $fileId = null): int
     {
         self::seek($source, 0, SEEK_END);
         $end = ftell($source);
@@ -254,9 +256,11 @@ final class Core extends Handle
         $prefix = self::readExactly($source, $prefixLength);
         self::seek($source, $end - 8 - $footerLength);
         $footer = self::readExactly($source, $footerLength);
-        $info = $this->call('open_file_start', [
-            'keys_id' => $keysId, 'prefix_b64' => self::b64($prefix), 'footer_b64' => self::b64($footer),
-        ]);
+        $request = ['keys_id' => $keysId, 'prefix_b64' => self::b64($prefix), 'footer_b64' => self::b64($footer)];
+        if ($fileId !== null) {
+            $request['file_id'] = $fileId;
+        }
+        $info = $this->call('open_file_start', $request);
         $state = $info['file_state_id'];
         try {
             for ($index = 0, $count = (int) $info['chunk_count']; $index < $count; $index++) {

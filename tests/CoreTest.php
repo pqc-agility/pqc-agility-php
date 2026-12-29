@@ -134,6 +134,32 @@ final class CoreTest extends TestCase
         $this->assertReason('subject_key_mismatch', fn () => $this->core->decryptSubjectField($id, $otherKey));
     }
 
+    public function testOpenFileWithFileIdRefusesAnotherValidFile(): void
+    {
+        $keys = $this->fieldKeys('docs');
+        $stream = static function (string $bytes) {
+            $s = fopen('php://temp', 'w+b');
+            fwrite($s, $bytes);
+            rewind($s);
+            return $s;
+        };
+        $ids = [self::uuid7(), self::uuid7()];
+        $objects = [];
+        foreach ($ids as $i => $id) {
+            $objects[$i] = $stream('');
+            $this->core->sealFile($keys, $id, $stream(random_bytes(5000 + $i)), $objects[$i], 4096);
+        }
+        self::assertSame(5000, $this->core->openFile($keys, $objects[0], $stream(''), $ids[0]));
+        $out = $stream('');
+        try {
+            $this->core->openFile($keys, $objects[1], $out, $ids[0]);
+            self::fail('another file was opened');
+        } catch (PqcaException $e) {
+            self::assertSame('context_mismatch', $e->reason);
+        }
+        self::assertSame('', stream_get_contents($out, -1, 0));
+    }
+
     public function testFileStreams(): void
     {
         $keys = $this->fieldKeys('docs');
