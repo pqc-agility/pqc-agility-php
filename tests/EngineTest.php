@@ -145,6 +145,16 @@ final class EngineTest extends TestCase
             'email',
             $org,
         ));
+        // Failures are counted for monitoring.
+        $counts = $engine->securityCounts();
+        self::assertSame(3, $counts['failures']);
+        self::assertSame(['count_subject_values' => 1, 'open_field' => 2], $counts['by_operation']);
+        self::assertSame(1, $counts['by_reason']['policy_not_supported']);
+        // Cached keys dropped at once (one label, then all) reload on the next use.
+        $engine->invalidateKeys('php-contact', $org);
+        $engine->invalidateKeys();
+        self::assertSame('Alice@Example.com', $engine->openField('customers', 'email', [$row], $stored));
+        $this->assertReason('invalid_request', fn () => $engine->invalidateKeys(null, $org));
         $engine->close();
         $this->assertReason('closed', fn () => $engine->protectField('customers', 'email', ['x'], 'x'));
     }

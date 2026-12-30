@@ -384,4 +384,25 @@ final class Engine extends Handle
     {
         $this->call('clear_wire_cache');
     }
+
+    /**
+     * Drops cached keys at once: every key, or every version of $keyLabel (of one organization
+     * when $orgId is given). Call it when your queue or notification says a key was revoked,
+     * disabled or destroyed; the next use reloads the key and checks its status.
+     */
+    public function invalidateKeys(?string $keyLabel = null, ?string $orgId = null): void
+    {
+        $this->call('invalidate_keys', ['key_label' => $keyLabel, 'org_id' => $orgId]);
+    }
+
+    /**
+     * Failures since the engine opened: since_ms, failures, by_reason and by_operation. Read
+     * them on your own schedule and export them to your monitoring.
+     *
+     * @return array{since_ms: int, failures: int, by_reason: array<string, int>, by_operation: array<string, int>}
+     */
+    public function securityCounts(): array
+    {
+        return $this->call('security_counts');
+    }
 }

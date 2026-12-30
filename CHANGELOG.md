@@ -8,6 +8,36 @@ says what to check when you update. Changes in the Rust core itself are in its
 
 ## [Unreleased]
 
+## [0.1.0-beta.13] - 2026-12-30
+
+### Changed
+- **Uses the Rust core 0.1.0-beta.13.** What to check when updating: run the schema upgrade
+  `upgrades/2026-12-erasure-head.sql` first (the key change check, now on by default, needs its
+  table; an engine refuses to open without it), or set `cache.key_change_check` to `"off"`. A
+  `<prefix>_APP_SCHEMA` that is set but empty is now refused with `invalid_input` when the part
+  opens; unset it if the part needs no application schema.
+
+### Added
+- The result of `evaluatePolicy` has `inventory_rows_skipped`, and a CBOM export that left inventory
+  rows out has the property `pqc-agility:inventory_rows_skipped`.
+- `securityCounts()` on the engine: failures since it opened, by reason code and by operation, to
+  export to your monitoring.
+- `invalidateKeys($keyLabel, $orgId)` on the engine: drops cached keys at once (every key, or every version of one
+  label) when your queue or notification says a key was revoked; the next use reloads it.
+- Key change check before every operation (`cache.key_change_check`, on by default): one small
+  query reads the audit chain head and an erasure counter, and the keys changed since are dropped,
+  so a revocation, new key version, partner suspension or erasure made through the library is
+  seen by every service from its next operation.
+- `cache.key_ttl_seconds_by_label`: how long unwrapped keys of each label may stay in memory
+  (seconds for the most sensitive content, minutes for the rest).
+- TLS client certificates for the databases: `<prefix>_CLIENT_CERT_FILE` and
+  `<prefix>_CLIENT_KEY_FILE`.
+
+### Fixed
+- From the core: messages within one organization no longer load the other side's private key
+  (the sending part's signing key when opening, the receiving part's decapsulation key when
+  sending). Details in the core's changelog.
+
 ## [0.1.0-beta.12] - 2026-12-29
 
 ### Changed
@@ -126,7 +156,8 @@ says what to check when you update. Changes in the Rust core itself are in its
 
 First release on Packagist.
 
-[Unreleased]: https://github.com/pqc-agility/pqc-agility-php/compare/v0.1.0-beta.12...HEAD
+[Unreleased]: https://github.com/pqc-agility/pqc-agility-php/compare/v0.1.0-beta.13...HEAD
+[0.1.0-beta.13]: https://github.com/pqc-agility/pqc-agility-php/compare/v0.1.0-beta.12...v0.1.0-beta.13
 [0.1.0-beta.12]: https://github.com/pqc-agility/pqc-agility-php/compare/v0.1.0-beta.11...v0.1.0-beta.12
 [0.1.0-beta.11]: https://github.com/pqc-agility/pqc-agility-php/compare/v0.1.0-beta.9...v0.1.0-beta.11
 [0.1.0-beta.9]: https://github.com/pqc-agility/pqc-agility-php/compare/v0.1.0-beta.8...v0.1.0-beta.9

@@ -1,12 +1,12 @@
 {
-    "release": "v0.1.0-beta.12",
+    "release": "v0.1.0-beta.13",
     "sha256": {
-        "aarch64-linux-gnu": "2454f9392fc6b045c9b4d1dcf06fbde941f4cf937d6f4e7d106bc9564b790605",
-        "aarch64-linux-musl": "c66befa891f8f946fac91154c0d582c5b939bafd9a521b6b84013d1ffd1ee5b8",
-        "aarch64-macos": "d3f414eef6754817e4d91636802131cf68cb8040db2ed2228003b5a28ea37e17",
-        "x86_64-linux-gnu": "a44927ff8a3734feb9443b81ad1cfc7e3432ee57303b1b48ca7b0c696b51d7b4",
-        "x86_64-linux-musl": "97ccd0ee42275525a4df2b4ffb94133b2b524e3b1abf6d0d891f98ba5b07b7b2",
-        "x86_64-macos": "53cebdb6a4336839284035702e60e8423b3c68c3f0672cec76fb71958ac5f921",
-        "x86_64-windows": "90990c46016b9c523a84a3ed2a54a3e9e2831753dfc442736f41c2f812cb009d"
+        "aarch64-linux-gnu": "3e0810c0116f6ab7c25f2d2a6f672c5ee2550fe6bb401a4d92174e7c2c683559",
+        "aarch64-linux-musl": "62e927e245febdac749ed899499591c1aaaa8263623c04220dd48f6be4557e6e",
+        "aarch64-macos": "6725f0e6bad5ef4f67c66b85b422cfc91ac3565e33fcaae225a8afa1ab85daff",
+        "x86_64-linux-gnu": "37bfe577baad31efe9c210f5b0b34f2d7aef618628e592698adafe1cdf350065",
+        "x86_64-linux-musl": "f382b800e2f1f00f0aeef38beeaa0e9aa9747ec7713224f7aa3b9510686a9dc0",
+        "x86_64-macos": "955f2d60e5f8369d3df9c1b536e789d6c0cb53418a93657827e915d95bf0dd95",
+        "x86_64-windows": "781cfd947dea2638bb0d7d23b102d2c12505c1fc2e0b64ae180688402caf248a"
     }
 }
