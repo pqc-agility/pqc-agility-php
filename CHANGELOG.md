@@ -12,7 +12,7 @@ says what to check when you update. Changes in the Rust core itself are in its
 - `Erasure::verifyEventChain($previous)`: pass the report of an earlier verification, kept outside the database, and
   verification also fails unless its last hash is still the hash of event number `events`
   (events removed with the chain head set back). Verification also fails when a legal hold
-  record has no event for its placement or release. Needs the schema upgrades of this release.
+  record has no matching event for its placement or release, or was re-opened directly. Needs the schema upgrades of this release.
 - **Legal hold records.** Each legal hold is recorded with its own identifier; a data subject can
   have several, and its keys stay held until every one is released. `Erasure::releaseLegalHold(...,
   legalHoldId: null)` releases one hold by its identifier, or every open hold of the subject.
