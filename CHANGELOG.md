@@ -9,6 +9,12 @@ says what to check when you update. Changes in the Rust core itself are in its
 ## [Unreleased]
 
 ### Added
+- **Legal hold records.** Each legal hold is recorded with its own identifier; a data subject can
+  have several, and its keys stay held until every one is released. `Erasure::releaseLegalHold(...,
+  legalHoldId: null)` releases one hold by its identifier, or every open hold of the subject.
+- `Erasure::replayErasureEvents($sinceEpochMs)`: after a restore of the subject keys from a backup,
+  verifies the erasure event chain first, then deletes again what was erased since and sets legal
+  holds again from the records. Safe to repeat.
 - **Files through the engine.** `Engine::protectFile($source, $target, $keyLabel, $orgId,
   $chunkSize)` seals a stream under the current version of the label; the engine resolves the keys
   and makes the `file_id` (keep it with the object's reference). `Engine::openFile($source,
@@ -20,6 +26,16 @@ says what to check when you update. Changes in the Rust core itself are in its
 - `Core::openFileRange(...)`, and a `$mode` for `Core::openFile` (default `'progressive'`, as
   before).
 - The result of `sealFile` and `protectFile` includes `object_length`.
+- `Erasure::verifyEventChain()` verifies the hash chain of erasure events: it throws if an event
+  was changed, removed, or inserted outside the library, and returns `events` and
+  `unchained_before_upgrade` (events written before the database upgrade that added the chain).
+  Needs the Rust core from 0.1.0-beta.14 and the schema upgrade `2026-12-erasure-chain.sql`.
+
+### Changed
+- `Erasure::setLegalHold(...)` returns `['legal_hold_id' => ..., 'keys' => ...]` instead of the
+  number of keys, and `Erasure::releaseLegalHold(...)` returns `['holds_released' => ..., 'keys' =>
+  ...]`. Needs the core library and database upgrade of the same release
+  (`2026-12-legal-holds.sql`).
 
 ## [0.1.0-beta.13] - 2026-12-30
 

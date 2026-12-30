@@ -81,31 +81,47 @@ final class Erasure extends Handle
     }
 
     /**
-     * Places a legal hold on every key of a data subject: erasure waits until it is released. The
-     * reason must not contain personal data. Returns the number of keys held.
+     * Places a legal hold on a data subject: records it, with its own identifier, and holds every
+     * key of the subject; erasure waits until every hold on the subject is released. The reason
+     * must not contain personal data. Returns `legal_hold_id` and `keys` (keys held).
      *
      * Example:
      *
      * ```php
-     * $erasure->setLegalHold($customerId, 'Litigation hold LH-12', $operator, orgId: $orgId);
-     * $erasure->releaseLegalHold($customerId, $operator, orgId: $orgId);
+     * $hold = $erasure->setLegalHold($customerId, 'Litigation hold LH-12', $operator, orgId: $orgId);
+     * $erasure->releaseLegalHold($customerId, $operator, orgId: $orgId, legalHoldId: $hold['legal_hold_id']);
      * ```
      *
      * Guide: https://pqcagility.dev/docs/guides/erasure/
+     *
+     * @return array{legal_hold_id: string, keys: int}
      */
-    public function setLegalHold(string $dataSubjectId, string $reason, Actor $actor, ?string $orgId = null): int
+    public function setLegalHold(string $dataSubjectId, string $reason, Actor $actor, ?string $orgId = null): array
     {
-        return (int) $this->call('set_legal_hold', [
+        $r = $this->call('set_legal_hold', [
             'org_id' => $orgId, 'data_subject_id' => $dataSubjectId, 'reason' => $reason, 'actor' => $actor,
-        ])['keys'];
+        ]);
+        return ['legal_hold_id' => (string) $r['legal_hold_id'], 'keys' => (int) $r['keys']];
     }
 
-    /** Releases a legal hold; a waiting erasure runs at the next `processDue`. Returns the number of keys. */
-    public function releaseLegalHold(string $dataSubjectId, Actor $actor, ?string $orgId = null): int
-    {
-        return (int) $this->call('release_legal_hold', [
-            'org_id' => $orgId, 'data_subject_id' => $dataSubjectId, 'actor' => $actor,
-        ])['keys'];
+    /**
+     * Releases the hold `$legalHoldId`, or every open hold of the subject when null. The keys stay
+     * held while another hold is open; otherwise a waiting erasure runs at the next `processDue`.
+     * Returns `holds_released` and `keys` (keys released: 0 while another hold stays open).
+     *
+     * @return array{holds_released: int, keys: int}
+     */
+    public function releaseLegalHold(
+        string $dataSubjectId,
+        Actor $actor,
+        ?string $orgId = null,
+        ?string $legalHoldId = null,
+    ): array {
+        $r = $this->call('release_legal_hold', [
+            'org_id' => $orgId, 'data_subject_id' => $dataSubjectId, 'legal_hold_id' => $legalHoldId,
+            'actor' => $actor,
+        ]);
+        return ['holds_released' => (int) $r['holds_released'], 'keys' => (int) $r['keys']];
     }
 
     /**
@@ -155,5 +171,33 @@ final class Erasure extends Handle
         return (int) $this->call('reinstate', [
             'org_id' => $orgId, 'data_subject_id' => $dataSubjectId, 'key_label' => $keyLabel, 'actor' => $actor,
         ])['reinstated'];
+    }
+
+    /**
+     * Verifies the erasure event hash chain; throws if an event was changed, removed, or inserted
+     * outside the library. Returns `events` (chained events, all checked) and
+     * `unchained_before_upgrade` (events written before the database upgrade that added the
+     * chain: counted, not checked).
+     *
+     * @return array{events: int, unchained_before_upgrade: int}
+     */
+    public function verifyEventChain(): array
+    {
+        $r = $this->call('verify_event_chain');
+        return ['events' => (int) $r['events'], 'unchained_before_upgrade' => (int) $r['unchained_before_upgrade']];
+    }
+
+    /**
+     * After a restore of the subject keys from a backup taken at `$sinceEpochMs` (milliseconds
+     * since the Unix epoch): verifies the event chain first (throws if it fails), then deletes
+     * again every key erased since and every key with a tombstone, and sets legal holds again from
+     * the hold records. Safe to repeat. Returns `keys_deleted` and `hold_changes`.
+     *
+     * @return array{keys_deleted: int, hold_changes: int}
+     */
+    public function replayErasureEvents(int $sinceEpochMs): array
+    {
+        $r = $this->call('replay_erasure_events', ['since_epoch_ms' => $sinceEpochMs]);
+        return ['keys_deleted' => (int) $r['keys_deleted'], 'hold_changes' => (int) $r['hold_changes']];
     }
 }

@@ -6,6 +6,7 @@ namespace PqcAgility\Tests;
 
 use PHPUnit\Framework\TestCase;
 use PqcAgility\Engine;
+use PqcAgility\Erasure;
 use PqcAgility\PqcaException;
 use PqcAgility\Provisioning;
 
@@ -56,6 +57,29 @@ final class EngineTest extends TestCase
             return;
         }
         self::fail('expected a PqcaException');
+    }
+
+    public function testErasureEventChain(): void
+    {
+        self::roleEnv('PQCA_PHP_ERA', 'pqca_erase', 'erase-test-only');
+        $erasure = new Erasure(self::config('PQCA_PHP_ERA'));
+        $subject = self::uuid7();
+        $erasure->setRetention($subject, 'php-chain', self::actor(), until: '2030-01-01');
+        // Two holds on one subject: each has its own record; releasing one leaves the other.
+        $h1 = $erasure->setLegalHold($subject, 'Litigation hold LH-1', self::actor());
+        $h2 = $erasure->setLegalHold($subject, 'Regulator hold RH-1', self::actor());
+        $this->assertNotSame($h1['legal_hold_id'], $h2['legal_hold_id']);
+        $this->assertSame(
+            ['holds_released' => 1, 'keys' => 0],
+            $erasure->releaseLegalHold($subject, self::actor(), legalHoldId: $h1['legal_hold_id']),
+        );
+        $this->assertSame(1, $erasure->releaseLegalHold($subject, self::actor())['holds_released']);
+        $report = $erasure->verifyEventChain();
+        $this->assertGreaterThanOrEqual(5, $report['events']);
+        $this->assertSame(0, $report['unchained_before_upgrade']);
+        // Replay checks the chain first; the counts cover the whole database.
+        $replay = $erasure->replayErasureEvents(0);
+        $this->assertSame(['keys_deleted', 'hold_changes'], array_keys($replay));
     }
 
     public function testListAndMoveTransitionActions(): void
