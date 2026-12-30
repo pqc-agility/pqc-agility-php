@@ -29,7 +29,7 @@ says what to check when you update. Changes in the Rust core itself are in its
   before).
 - The result of `sealFile` and `protectFile` includes `object_length`.
 - `Erasure::verifyEventChain()` verifies the hash chain of erasure events: it throws if an event
-  was changed or inserted outside the library, if an event or the chain head is missing, or if the
+  was changed outside the library or inserted between two others, if an event or the chain head is missing, or if the
   events written before the chain began changed. It returns `events`, `unchained_before_upgrade`
   (events written before the database upgrade that added the chain), `last_row_hash` and
   `last_erasure_event_id`; keep the hash and count outside the database and compare them next time.

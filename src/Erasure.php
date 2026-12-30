@@ -174,13 +174,14 @@ final class Erasure extends Handle
     }
 
     /**
-     * Verifies the erasure event hash chain; throws if an event was changed or inserted outside
-     * the library, if an event or the chain head is missing, or if the events written before the
+     * Verifies the erasure event hash chain; throws if an event was changed outside the library
+     * or inserted between two others, if an event or the chain head is missing, or if the events written before the
      * chain began changed. Returns `events` (chained events, all checked),
      * `unchained_before_upgrade` (events written before the database upgrade that added the
      * chain: counted, not checked), `last_row_hash` and `last_erasure_event_id`. Keep
-     * `last_row_hash` and `events` outside the database and compare them next time: a smaller
-     * count or an older hash means events were removed and the head was set back.
+     * `last_row_hash` and `events` outside the database: at the next verification the saved
+     * hash must still be in the chain as the hash of event number `events`; if not, or if
+     * `events` fell, events were removed and the head was set back.
      *
      * @return array{events: int, unchained_before_upgrade: int, last_row_hash: string, last_erasure_event_id: ?string}
      */
