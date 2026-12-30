@@ -175,19 +175,29 @@ final class Erasure extends Handle
 
     /**
      * Verifies the erasure event hash chain; throws if an event was changed outside the library
-     * or inserted between two others, if an event or the chain head is missing, or if the events written before the
-     * chain began changed. Returns `events` (chained events, all checked),
+     * or inserted between two others, if an event or the chain head is missing, if the events
+     * written before the chain began changed, or if a legal hold record has no event for its
+     * placement or release. Returns `events` (chained events, all checked),
      * `unchained_before_upgrade` (events written before the database upgrade that added the
-     * chain: counted, not checked), `last_row_hash` and `last_erasure_event_id`. Keep
-     * `last_row_hash` and `events` outside the database: at the next verification the saved
-     * hash must still be in the chain as the hash of event number `events`; if not, or if
-     * `events` fell, events were removed and the head was set back.
+     * chain: counted, not checked), `last_row_hash` and `last_erasure_event_id`.
      *
+     * Keep the result outside the database and pass it as `$previous` next time: its
+     * `last_row_hash` must still be the hash of event number `events`, so events removed with
+     * the chain head set back to match throw too (only those two keys are read).
+     *
+     * @param array{events: int, last_row_hash: string}|null $previous
      * @return array{events: int, unchained_before_upgrade: int, last_row_hash: string, last_erasure_event_id: ?string}
      */
-    public function verifyEventChain(): array
+    public function verifyEventChain(?array $previous = null): array
     {
-        $r = $this->call('verify_event_chain');
+        $request = [];
+        if ($previous !== null) {
+            $request = [
+                'previous_events' => (int) $previous['events'],
+                'previous_last_row_hash' => (string) $previous['last_row_hash'],
+            ];
+        }
+        $r = $this->call('verify_event_chain', $request);
         return [
             'events' => (int) $r['events'],
             'unchained_before_upgrade' => (int) $r['unchained_before_upgrade'],

@@ -80,6 +80,14 @@ final class EngineTest extends TestCase
         $this->assertSame(0, $report['unchained_before_upgrade']);
         $this->assertMatchesRegularExpression('/^[0-9a-f]{64}$/', $report['last_row_hash']);
         $this->assertNotNull($report['last_erasure_event_id']);
+        // A report kept from an earlier verification is checked against the chain.
+        $this->assertSame($report, $erasure->verifyEventChain($report));
+        try {
+            $erasure->verifyEventChain(['events' => $report['events'] + 1] + $report);
+            self::fail('expected a chain with fewer events than the saved report to fail');
+        } catch (PqcaException $e) {
+            $this->assertNotSame('', $e->reason);
+        }
         // Replay checks the chain first; the counts cover the whole database.
         $replay = $erasure->replayErasureEvents($since, self::actor());
         $this->assertSame(['keys_deleted', 'hold_changes'], array_keys($replay));
