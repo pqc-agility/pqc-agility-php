@@ -63,6 +63,7 @@ final class EngineTest extends TestCase
     {
         self::roleEnv('PQCA_PHP_ERA', 'pqca_erase', 'erase-test-only');
         $erasure = new Erasure(self::config('PQCA_PHP_ERA'));
+        $since = (int) (microtime(true) * 1000);
         $subject = self::uuid7();
         $erasure->setRetention($subject, 'php-chain', self::actor(), until: '2030-01-01');
         // Two holds on one subject: each has its own record; releasing one leaves the other.
@@ -77,9 +78,20 @@ final class EngineTest extends TestCase
         $report = $erasure->verifyEventChain();
         $this->assertGreaterThanOrEqual(5, $report['events']);
         $this->assertSame(0, $report['unchained_before_upgrade']);
+        $this->assertMatchesRegularExpression('/^[0-9a-f]{64}$/', $report['last_row_hash']);
+        $this->assertNotNull($report['last_erasure_event_id']);
         // Replay checks the chain first; the counts cover the whole database.
-        $replay = $erasure->replayErasureEvents(0);
+        $replay = $erasure->replayErasureEvents($since, self::actor());
         $this->assertSame(['keys_deleted', 'hold_changes'], array_keys($replay));
+        // A time in seconds, or in the future, is refused.
+        foreach ([intdiv($since, 1000), $since + 3_600_000] as $bad) {
+            try {
+                $erasure->replayErasureEvents($bad, self::actor());
+                self::fail('expected invalid_request');
+            } catch (PqcaException $e) {
+                $this->assertSame('invalid_request', $e->reason);
+            }
+        }
     }
 
     public function testListAndMoveTransitionActions(): void

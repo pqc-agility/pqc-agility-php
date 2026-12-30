@@ -88,12 +88,12 @@ if (!str_starts_with($opens('newsletter_email', $email), 'refused')) {
 }
 echo 'tax ID: ', $opens('tax_id', $taxId), "\n";
 
-// The scheduled job, run on the first day after the retention ends, erases the rest and reports the
-// labels, so the application can clear their blind indexes.
-$done = $erasure->processDue('2032-01-01', $actor('JOB'), limit: 100);
-$labels = array_values(array_map(fn ($e) => $e['key_label'],
-    array_filter($done, fn ($e) => $e['data_subject_id'] === $customer)));
-echo 'erased on 2032-01-01: ', json_encode($labels), "\n";
+// In production, a daily job runs processDue(today, ...) over every pending request and reports the
+// labels it erased, so the application can clear their blind indexes. A shared database may hold
+// other pending requests, so this example processes only its own: the same request again, dated the
+// first day after the retention ends, returns the existing request and erases the rest.
+$done = $erasure->requestErasure($customer, 'DSR-2026-001', '2032-01-01', $operator, orgId: $org);
+echo 'erased on 2032-01-01: ', json_encode($done['erased']), "\n";
 echo 'tax ID: ', $opens('tax_id', $taxId), "\n";
 if (!str_starts_with($opens('tax_id', $taxId), 'refused')) {
     throw new RuntimeException('an erased value opened');

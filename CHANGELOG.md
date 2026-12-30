@@ -12,9 +12,11 @@ says what to check when you update. Changes in the Rust core itself are in its
 - **Legal hold records.** Each legal hold is recorded with its own identifier; a data subject can
   have several, and its keys stay held until every one is released. `Erasure::releaseLegalHold(...,
   legalHoldId: null)` releases one hold by its identifier, or every open hold of the subject.
-- `Erasure::replayErasureEvents($sinceEpochMs)`: after a restore of the subject keys from a backup,
-  verifies the erasure event chain first, then deletes again what was erased since and sets legal
-  holds again from the records. Safe to repeat.
+- `Erasure::replayErasureEvents($sinceEpochMs, $actor)`: after a restore of the subject keys from a
+  backup, verifies the erasure event chain first, then deletes again what was erased since (a key
+  created after its erasure is kept) and sets legal holds again from the records. Each data subject
+  whose keys changed gets a `replayed` erasure event recorded under `$actor`. `$sinceEpochMs` must
+  be milliseconds and not in the future (`invalid_request` otherwise). Safe to repeat.
 - **Files through the engine.** `Engine::protectFile($source, $target, $keyLabel, $orgId,
   $chunkSize)` seals a stream under the current version of the label; the engine resolves the keys
   and makes the `file_id` (keep it with the object's reference). `Engine::openFile($source,
@@ -27,11 +29,20 @@ says what to check when you update. Changes in the Rust core itself are in its
   before).
 - The result of `sealFile` and `protectFile` includes `object_length`.
 - `Erasure::verifyEventChain()` verifies the hash chain of erasure events: it throws if an event
-  was changed, removed, or inserted outside the library, and returns `events` and
-  `unchained_before_upgrade` (events written before the database upgrade that added the chain).
+  was changed or inserted outside the library, if an event or the chain head is missing, or if the
+  events written before the chain began changed. It returns `events`, `unchained_before_upgrade`
+  (events written before the database upgrade that added the chain), `last_row_hash` and
+  `last_erasure_event_id`; keep the hash and count outside the database and compare them next time.
   Needs the Rust core from 0.1.0-beta.14 and the schema upgrade `2026-12-erasure-chain.sql`.
 
 ### Changed
+- **Legal holds and erasure.** A key created while a legal hold is open starts out held, and an
+  erasure request defers while any hold record of the subject is open. Placing a hold on a subject
+  whose keys were held without a record (before this release) first records that hold, so releasing
+  the new hold by its identifier keeps the old one.
+- `Erasure::requestErasure(...)` for a subject with no keys and no erasure history returns
+  `completed: false` with nothing erased (the request is closed as cancelled), and the same request
+  again (same subject, label and `request_ref`) returns the existing request instead of a second.
 - `Erasure::setLegalHold(...)` returns `['legal_hold_id' => ..., 'keys' => ...]` instead of the
   number of keys, and `Erasure::releaseLegalHold(...)` returns `['holds_released' => ..., 'keys' =>
   ...]`. Needs the core library and database upgrade of the same release
