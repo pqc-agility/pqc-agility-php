@@ -40,6 +40,14 @@ says what to check when you update. Changes in the Rust core itself are in its
   Needs the Rust core from 0.1.0-beta.14 and the schema upgrade `2026-12-erasure-chain.sql`.
 
 ### Changed
+- **Breaking:** "all" has a method of its own. `releaseLegalHold($dataSubjectId, $legalHoldId, $actor, $orgId = null)` needs the hold id, and
+  `releaseAllLegalHolds($dataSubjectId, $actor, $orgId = null)` releases every open hold; `requestErasure($dataSubjectId, $keyLabel, $requestRef, $today, $actor, $orgId = null)` needs the label, and `requestErasureAllLabels($dataSubjectId, $requestRef, $today, $actor, $orgId = null)` erases every label. A
+  missing hold id or label (`null` or `''`, or an empty string, as a misspelt key or a failed lookup
+  gives) is refused with `invalid_request` instead of meaning every hold or every label, which
+  neither a release nor an erasure could undo. The new parameter order also makes a call
+  written for 0.1.0-beta.13 fail instead of running with another meaning. What to check: replace
+  calls without a hold id by `releaseAllLegalHolds`, and calls without a label by
+  `requestErasureAllLabels`.
 - Error messages from the library are clearer: a cryptographic failure says what its reason
   means (`mac_invalid`: "the value's authentication tag does not verify") instead of repeating
   the reason, settings errors name the variable with its prefix and give file paths, and an

@@ -66,16 +66,16 @@ $erasure = new Erasure(withDatabase($config, 'PQCA_ERASE'));
 
 // ---- A legal hold keeps everything; released, erasure can go ahead
 $hold = $erasure->setLegalHold($customer, 'Litigation hold LH-12', $actor('LH-12'), orgId: $org);
-$decision = $erasure->requestErasure($customer, 'DSR-2026-000', '2026-12-22', $actor('DSR-2026-000'), orgId: $org);
+$decision = $erasure->requestErasureAllLabels($customer, 'DSR-2026-000', '2026-12-22', $actor('DSR-2026-000'), orgId: $org);
 echo "legal hold {$hold['legal_hold_id']} on {$hold['keys']} keys: erased now ", json_encode($decision['erased']), "\n";
 $erasure->cancelRequest($decision['request_id'], 'superseded', $actor('DSR-2026-000'));
-$erasure->releaseLegalHold($customer, $actor('LH-12'), orgId: $org, legalHoldId: $hold['legal_hold_id']);
+$erasure->releaseLegalHold($customer, $hold['legal_hold_id'], $actor('LH-12'), orgId: $org);
 
 // ---- The erasure service: retention first, then the customer's request
 $operator = $actor('DSR-2026-001');
 $erasure->setRetention($customer, 'AML record keeping', $operator, orgId: $org, keyLabel: 'kyc-pii',
     until: '2031-12-31');
-$decision = $erasure->requestErasure($customer, 'DSR-2026-001', '2026-12-22', $operator, orgId: $org);
+$decision = $erasure->requestErasureAllLabels($customer, 'DSR-2026-001', '2026-12-22', $operator, orgId: $org);
 echo 'erased now: ', json_encode($decision['erased']), "\n";
 foreach ($decision['deferred'] as $d) {
     echo "kept: {$d['key_label']} until ", $d['until'] ?? 'its retention ends', "\n";
@@ -92,7 +92,7 @@ echo 'tax ID: ', $opens('tax_id', $taxId), "\n";
 // labels it erased, so the application can clear their blind indexes. A shared database may hold
 // other pending requests, so this example processes only its own: the same request again, dated the
 // first day after the retention ends, returns the existing request and erases the rest.
-$done = $erasure->requestErasure($customer, 'DSR-2026-001', '2032-01-01', $operator, orgId: $org);
+$done = $erasure->requestErasureAllLabels($customer, 'DSR-2026-001', '2032-01-01', $operator, orgId: $org);
 echo 'erased on 2032-01-01: ', json_encode($done['erased']), "\n";
 echo 'tax ID: ', $opens('tax_id', $taxId), "\n";
 if (!str_starts_with($opens('tax_id', $taxId), 'refused')) {

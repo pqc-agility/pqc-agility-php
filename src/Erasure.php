@@ -24,7 +24,7 @@ final class Erasure extends Handle
      * $erasure = new Erasure($config); // connects as the erasure operator's database user
      * $erasure->setRetention($customerId, 'AML record keeping', $operator, orgId: $orgId,
      *     keyLabel: 'kyc-pii', until: '2031-12-31');
-     * $decision = $erasure->requestErasure($customerId, 'DSR-2026-001', '2026-12-22', $operator,
+     * $decision = $erasure->requestErasureAllLabels($customerId, 'DSR-2026-001', '2026-12-22', $operator,
      *     orgId: $orgId);
      * print_r($decision['erased']);
      * $erased = $erasure->processDue('2032-01-01', $operator); // the daily job
@@ -89,7 +89,7 @@ final class Erasure extends Handle
      *
      * ```php
      * $hold = $erasure->setLegalHold($customerId, 'Litigation hold LH-12', $operator, orgId: $orgId);
-     * $erasure->releaseLegalHold($customerId, $operator, orgId: $orgId, legalHoldId: $hold['legal_hold_id']);
+     * $erasure->releaseLegalHold($customerId, $hold['legal_hold_id'], $operator, orgId: $orgId);
      * ```
      *
      * Guide: https://pqcagility.dev/docs/guides/erasure/
@@ -105,18 +105,37 @@ final class Erasure extends Handle
     }
 
     /**
-     * Releases the hold `$legalHoldId`, or every open hold of the subject when null. The keys stay
-     * held while another hold is open; otherwise a waiting erasure runs at the next `processDue`.
-     * Returns `holds_released` and `keys` (keys released: 0 while another hold stays open).
+     * Releases the hold `$legalHoldId` (from `setLegalHold`); to release every open hold of the
+     * subject, call `releaseAllLegalHolds`. The keys stay held while another hold is open;
+     * otherwise a waiting erasure runs at the next `processDue`. Returns `holds_released` and
+     * `keys` (keys released: 0 while another hold stays open).
      *
      * @return array{holds_released: int, keys: int}
      */
     public function releaseLegalHold(
         string $dataSubjectId,
+        string $legalHoldId,
         Actor $actor,
         ?string $orgId = null,
-        ?string $legalHoldId = null,
     ): array {
+        self::requireText('releaseLegalHold', 'legalHoldId', $legalHoldId);
+        return $this->releaseHolds($dataSubjectId, $legalHoldId, $actor, $orgId);
+    }
+
+    /**
+     * Releases every open legal hold of the subject, including holds placed before the hold
+     * records existed. Returns `holds_released` and `keys`.
+     *
+     * @return array{holds_released: int, keys: int}
+     */
+    public function releaseAllLegalHolds(string $dataSubjectId, Actor $actor, ?string $orgId = null): array
+    {
+        return $this->releaseHolds($dataSubjectId, null, $actor, $orgId);
+    }
+
+    /** @return array{holds_released: int, keys: int} */
+    private function releaseHolds(string $dataSubjectId, ?string $legalHoldId, Actor $actor, ?string $orgId): array
+    {
         $r = $this->call('release_legal_hold', [
             'org_id' => $orgId, 'data_subject_id' => $dataSubjectId, 'legal_hold_id' => $legalHoldId,
             'actor' => $actor,
@@ -125,24 +144,64 @@ final class Erasure extends Handle
     }
 
     /**
-     * Requests erasure (`$keyLabel` null: every label): erases what nothing keeps and defers the
-     * rest. Returns `request_id`, `erased` (labels), `deferred` (label, `until`, `bases`,
-     * `legal_hold`), and `completed`.
+     * Requests erasure of the subject's key `$keyLabel`; to erase every label, call
+     * `requestErasureAllLabels`. Erases what nothing keeps and defers the rest. Returns
+     * `request_id`, `erased` (labels), `deferred` (label, `until`, `bases`, `legal_hold`), and
+     * `completed`.
      *
      * @return array<string, mixed>
      */
     public function requestErasure(
         string $dataSubjectId,
+        string $keyLabel,
         string $requestRef,
         string $today,
         Actor $actor,
         ?string $orgId = null,
-        ?string $keyLabel = null,
+    ): array {
+        self::requireText('requestErasure', 'keyLabel', $keyLabel);
+        return $this->erasureRequest($dataSubjectId, $keyLabel, $requestRef, $today, $actor, $orgId);
+    }
+
+    /**
+     * Requests erasure of every key of the subject (every label), as `requestErasure` does for one.
+     *
+     * @return array<string, mixed>
+     */
+    public function requestErasureAllLabels(
+        string $dataSubjectId,
+        string $requestRef,
+        string $today,
+        Actor $actor,
+        ?string $orgId = null,
+    ): array {
+        return $this->erasureRequest($dataSubjectId, null, $requestRef, $today, $actor, $orgId);
+    }
+
+    /** @return array<string, mixed> */
+    private function erasureRequest(
+        string $dataSubjectId,
+        ?string $keyLabel,
+        string $requestRef,
+        string $today,
+        Actor $actor,
+        ?string $orgId,
     ): array {
         return $this->call('request_erasure', [
             'org_id' => $orgId, 'data_subject_id' => $dataSubjectId, 'key_label' => $keyLabel,
             'request_ref' => $requestRef, 'today' => $today, 'actor' => $actor,
         ]);
+    }
+
+    /** A value that narrows a call to one hold or one label must not be empty. */
+    private static function requireText(string $method, string $name, string $value): void
+    {
+        if ($value === '') {
+            throw new PqcaException(
+                'invalid_request',
+                "{$method} needs {$name} as a non-empty string; the method for all of them has its own name",
+            );
+        }
     }
 
     /**

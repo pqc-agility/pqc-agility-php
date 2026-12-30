@@ -72,9 +72,15 @@ final class EngineTest extends TestCase
         $this->assertNotSame($h1['legal_hold_id'], $h2['legal_hold_id']);
         $this->assertSame(
             ['holds_released' => 1, 'keys' => 0],
-            $erasure->releaseLegalHold($subject, self::actor(), legalHoldId: $h1['legal_hold_id']),
+            $erasure->releaseLegalHold($subject, $h1['legal_hold_id'], self::actor()),
         );
-        $this->assertSame(1, $erasure->releaseLegalHold($subject, self::actor())['holds_released']);
+        // A missing hold id or label is refused, never read as "all".
+        $this->assertReason('invalid_request', fn () => $erasure->releaseLegalHold($subject, '', self::actor()));
+        $this->assertReason(
+            'invalid_request',
+            fn () => $erasure->requestErasure($subject, '', 'php-none', '2026-12-30', self::actor()),
+        );
+        $this->assertSame(1, $erasure->releaseAllLegalHolds($subject, self::actor())['holds_released']);
         $report = $erasure->verifyEventChain();
         $this->assertGreaterThanOrEqual(5, $report['events']);
         $this->assertSame(0, $report['unchained_before_upgrade']);
