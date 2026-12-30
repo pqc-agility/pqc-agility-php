@@ -192,6 +192,49 @@ final class CoreTest extends TestCase
         }
     }
 
+    public function testRangesAndVerificationModes(): void
+    {
+        $keys = $this->fieldKeys('docs');
+        $stream = static function (string $bytes) {
+            $s = fopen('php://temp', 'w+b');
+            fwrite($s, $bytes);
+            rewind($s);
+            return $s;
+        };
+        $data = random_bytes(4096 * 3 + 7);
+        $id = self::uuid7();
+        $sealed = $stream('');
+        $info = $this->core->sealFile($keys, $id, $stream($data), $sealed, 4096);
+        $bytes = stream_get_contents($sealed, -1, 0);
+        self::assertSame(strlen($bytes), (int) $info['object_length']);
+        foreach ([[0, 1], [4090, 20], [4096, 4096], [0, strlen($data)], [strlen($data) - 3, 3]] as [$offset, $length]) {
+            $out = $stream('');
+            self::assertSame($length, $this->core->openFileRange($keys, $stream($bytes), $offset, $length, $out, $id));
+            self::assertSame(substr($data, $offset, $length), stream_get_contents($out, -1, 0));
+        }
+        $this->assertReason('invalid_input', fn () => $this->core->openFileRange($keys, $stream($bytes), strlen($data), 1, $stream('')));
+        $this->assertReason('invalid_input', fn () => $this->core->openFileRange($keys, $stream($bytes), 5, 0, $stream('')));
+        foreach (['whole_file', 'progressive'] as $mode) {
+            $out = $stream('');
+            self::assertSame(strlen($data), $this->core->openFile($keys, $stream($bytes), $out, $id, $mode));
+            self::assertSame($data, stream_get_contents($out, -1, 0));
+        }
+        // A changed third chunk: whole_file writes nothing; progressive has written the first two.
+        $changed = $bytes;
+        $i = strlen($changed) - 2000;
+        $changed[$i] = $changed[$i] ^ "\x01";
+        foreach (['whole_file' => 0, 'progressive' => 8192] as $mode => $written) {
+            $out = $stream('');
+            try {
+                $this->core->openFile($keys, $stream($changed), $out, $id, $mode);
+                self::fail("a changed file was opened ($mode)");
+            } catch (PqcaException) {
+                self::assertSame($written, strlen(stream_get_contents($out, -1, 0)), $mode);
+            }
+        }
+        $this->assertReason('invalid_request', fn () => $this->core->openFile($keys, $stream($bytes), $stream(''), $id, 'eventually'));
+    }
+
     /** A worker makes millions of calls in one process: they must not accumulate memory. */
     public function testCallsDoNotAccumulateMemory(): void
     {

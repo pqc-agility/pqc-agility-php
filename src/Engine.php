@@ -7,6 +7,8 @@ namespace PqcAgility;
 /** The runtime engine of one service: the library's adapters read keys and policies. */
 final class Engine extends Handle
 {
+    use FileSteps;
+
     protected const KIND = 'engine';
 
     /**
@@ -270,6 +272,66 @@ final class Engine extends Handle
      * @param list<string>|null $after
      * @return array<string, mixed>
      */
+    // Files (Blueprint Section 9.4): constant memory; the application's streams carry the bytes,
+    // and the engine resolves the keys by key label.
+
+    /**
+     * Seals the readable stream `$source` into `$target` under the current version of
+     * `$keyLabel`; returns `file_id` (a new UUIDv7: keep it with the object's reference),
+     * `binding`, `file_signature_b64`, `chunk_count`, `plaintext_length`, and `object_length`.
+     *
+     * Example:
+     *
+     * ```php
+     * $info = $engine->protectFile($source, $target, 'documents', orgId: $orgId);
+     * // Store $info['file_id'] with the object's reference.
+     * ```
+     *
+     * Guide: https://pqcagility.dev/docs/guides/files/
+     *
+     * @param resource $source
+     * @param resource $target
+     * @param int $chunkSize a multiple of 16, at most 8 MiB
+     * @return array<string, mixed>
+     */
+    public function protectFile($source, $target, string $keyLabel, ?string $orgId = null, int $chunkSize = 1048576): array
+    {
+        $start = ['key_label' => $keyLabel];
+        if ($orgId !== null) {
+            $start['org_id'] = $orgId;
+        }
+        return $this->sealStream($start, $source, $target, $chunkSize);
+    }
+
+    /**
+     * Verifies and opens the sealed object in the seekable stream `$source` into `$target`;
+     * returns the plaintext length. The object's key label must be `$keyLabel`
+     * (binding_mismatch otherwise); with `$fileId`, another file fails with context_mismatch
+     * before anything is written. `$mode`: "whole_file" (the default) checks every chunk before
+     * writing any plaintext (two passes over `$source`); "progressive" writes each chunk once it is
+     * checked, so if this throws, discard what was written.
+     *
+     * @param resource $source
+     * @param resource $target
+     */
+    public function openFile($source, $target, string $keyLabel, string $mode = 'whole_file', ?string $fileId = null): int
+    {
+        return $this->openStream(['key_label' => $keyLabel], $source, $target, $mode, $fileId);
+    }
+
+    /**
+     * Writes `$length` plaintext bytes from `$offset` of the sealed object in the seekable stream
+     * `$source` to `$target`, reading only the chunks that hold them (the file signature first,
+     * then each chunk checked); returns the number of bytes written.
+     *
+     * @param resource $source
+     * @param resource $target
+     */
+    public function openFileRange($source, int $offset, int $length, $target, string $keyLabel, ?string $fileId = null): int
+    {
+        return $this->openRange(['key_label' => $keyLabel], $source, $offset, $length, $target, $fileId);
+    }
+
     public function rotateBatch(
         array $layout,
         string $table,

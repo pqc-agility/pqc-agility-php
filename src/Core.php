@@ -15,6 +15,8 @@ namespace PqcAgility;
  */
 final class Core extends Handle
 {
+    use FileSteps;
+
     protected const KIND = 'core';
 
     /**
@@ -198,84 +200,38 @@ final class Core extends Handle
      */
     public function sealFile(string $keysId, string $fileId, $source, $target, int $chunkSize = 1048576): array
     {
-        $start = $this->call('seal_file_start', [
-            'keys_id' => $keysId, 'file_id' => $fileId, 'chunk_size' => $chunkSize,
-        ]);
-        $state = $start['file_state_id'];
-        try {
-            self::write($target, self::unb64($start['prefix_b64']));
-            $chunk = self::read($source, $chunkSize);
-            do {
-                $next = strlen($chunk) === $chunkSize ? self::read($source, $chunkSize) : '';
-                $final = $next === '';
-                $r = $this->call('seal_file_chunk', [
-                    'file_state_id' => $state, 'plaintext_b64' => self::b64($chunk), 'is_final' => $final,
-                ]);
-                self::write($target, self::unb64($r['ciphertext_b64']));
-                $chunk = $next;
-            } while (!$final);
-            $r = $this->call('seal_file_finish', ['file_state_id' => $state]);
-        } catch (\Throwable $e) {
-            $this->call('file_close', ['file_state_id' => $state]);
-            throw $e;
-        }
-        self::write($target, self::unb64($r['suffix_b64']));
-        unset($r['suffix_b64']);
-        return $r;
+        return $this->sealStream(['keys_id' => $keysId, 'file_id' => $fileId], $source, $target, $chunkSize);
     }
 
     /**
      * Verifies and opens a sealed object from the seekable stream `$source` into `$target`;
      * returns the plaintext length. The file signature is verified before any decryption, and each
-     * chunk is checked before its plaintext is written. If this throws, discard what was written.
-     * With `$fileId` (the file_id stored with the object's reference), another file, even a valid
-     * one under the same keys, fails with context_mismatch before anything is written.
+     * chunk is checked before its plaintext is written. With `$fileId` (the file_id stored with
+     * the object's reference), another file, even a valid one under the same keys, fails with
+     * context_mismatch before anything is written. `$mode`: "progressive" (the default here)
+     * writes each chunk once it is checked, so if this throws, discard what was written;
+     * "whole_file" checks every chunk first and writes only if all pass (two passes over
+     * `$source`).
      *
      * @param resource $source
      * @param resource $target
      */
-    public function openFile(string $keysId, $source, $target, ?string $fileId = null): int
+    public function openFile(string $keysId, $source, $target, ?string $fileId = null, string $mode = 'progressive'): int
     {
-        self::seek($source, 0, SEEK_END);
-        $end = ftell($source);
-        if ($end === false || $end < 16) {
-            throw new PqcaException('invalid_request', 'the sealed object is too short');
-        }
-        self::seek($source, 0);
-        $prefixLength = (int) $this->call('file_prefix_length', [
-            'head_b64' => self::b64(self::readExactly($source, 8)),
-        ])['length'];
-        self::seek($source, $end - 8);
-        $footerLength = (int) $this->call('file_footer_length', [
-            'tail_b64' => self::b64(self::readExactly($source, 8)),
-        ])['length'];
-        if ($prefixLength + $footerLength + 8 > $end) {
-            throw new PqcaException('invalid_request', 'the sealed object is truncated');
-        }
-        self::seek($source, 0);
-        $prefix = self::readExactly($source, $prefixLength);
-        self::seek($source, $end - 8 - $footerLength);
-        $footer = self::readExactly($source, $footerLength);
-        $request = ['keys_id' => $keysId, 'prefix_b64' => self::b64($prefix), 'footer_b64' => self::b64($footer)];
-        if ($fileId !== null) {
-            $request['file_id'] = $fileId;
-        }
-        $info = $this->call('open_file_start', $request);
-        $state = $info['file_state_id'];
-        try {
-            for ($index = 0, $count = (int) $info['chunk_count']; $index < $count; $index++) {
-                $at = $this->call('file_chunk_location', ['file_state_id' => $state, 'index' => $index]);
-                self::seek($source, (int) $at['offset']);
-                $r = $this->call('open_file_chunk', [
-                    'file_state_id' => $state, 'index' => $index,
-                    'ciphertext_b64' => self::b64(self::readExactly($source, (int) $at['length'])),
-                ]);
-                self::write($target, self::unb64($r['plaintext_b64']));
-            }
-        } finally {
-            $this->call('file_close', ['file_state_id' => $state]);
-        }
-        return (int) $info['plaintext_length'];
+        return $this->openStream(['keys_id' => $keysId], $source, $target, $mode, $fileId);
+    }
+
+    /**
+     * Writes `$length` plaintext bytes from `$offset` of the sealed object in the seekable stream
+     * `$source` to `$target`, reading only the chunks that hold them (the file signature first,
+     * then each chunk checked); returns the number of bytes written.
+     *
+     * @param resource $source
+     * @param resource $target
+     */
+    public function openFileRange(string $keysId, $source, int $offset, int $length, $target, ?string $fileId = null): int
+    {
+        return $this->openRange(['keys_id' => $keysId], $source, $offset, $length, $target, $fileId);
     }
 
     // Mode C subject fields: the application unwraps the subject key, and only after
@@ -516,52 +472,5 @@ final class Core extends Handle
     public function randomBytes(int $length): string
     {
         return self::unb64($this->call('random_bytes', ['length' => $length])['bytes_b64']);
-    }
-
-    /**
-     * Up to `$length` bytes, fewer only at the end of the stream.
-     *
-     * @param resource $stream
-     */
-    private static function read($stream, int $length): string
-    {
-        $bytes = '';
-        while (($left = $length - strlen($bytes)) > 0 && !feof($stream)) {
-            $part = fread($stream, $left);
-            if ($part === false) {
-                throw new PqcaException('io_error', 'the source stream cannot be read');
-            }
-            $bytes .= $part;
-        }
-        return $bytes;
-    }
-
-    /** @param resource $stream */
-    private static function readExactly($stream, int $length): string
-    {
-        $bytes = self::read($stream, $length);
-        if (strlen($bytes) !== $length) {
-            throw new PqcaException('invalid_request', 'the sealed object is truncated');
-        }
-        return $bytes;
-    }
-
-    /** @param resource $stream */
-    private static function write($stream, #[\SensitiveParameter] string $bytes): void
-    {
-        for ($done = 0, $length = strlen($bytes); $done < $length; $done += $n) {
-            $n = fwrite($stream, $done === 0 ? $bytes : substr($bytes, $done));
-            if ($n === false || $n === 0) {
-                throw new PqcaException('io_error', 'the target stream cannot be written');
-            }
-        }
-    }
-
-    /** @param resource $stream */
-    private static function seek($stream, int $offset, int $whence = SEEK_SET): void
-    {
-        if (fseek($stream, $offset, $whence) !== 0) {
-            throw new PqcaException('io_error', 'the source stream is not seekable');
-        }
     }
 }

@@ -8,6 +8,19 @@ says what to check when you update. Changes in the Rust core itself are in its
 
 ## [Unreleased]
 
+### Added
+- **Files through the engine.** `Engine::protectFile($source, $target, $keyLabel, $orgId,
+  $chunkSize)` seals a stream under the current version of the label; the engine resolves the keys
+  and makes the `file_id` (keep it with the object's reference). `Engine::openFile($source,
+  $target, $keyLabel, $mode = 'whole_file', $fileId)` opens it: `'whole_file'` checks every chunk
+  before writing any plaintext, `'progressive'` writes each chunk once it is checked.
+  `Engine::openFileRange($source, $offset, $length, $target, $keyLabel, $fileId)` writes only
+  those bytes, reading only the chunks that hold them. Needs the Rust core from 0.1.0-beta.14; an
+  older library refuses with `unsupported`.
+- `Core::openFileRange(...)`, and a `$mode` for `Core::openFile` (default `'progressive'`, as
+  before).
+- The result of `sealFile` and `protectFile` includes `object_length`.
+
 ## [0.1.0-beta.13] - 2026-12-30
 
 ### Changed

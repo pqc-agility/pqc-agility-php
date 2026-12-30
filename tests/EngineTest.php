@@ -155,6 +155,30 @@ final class EngineTest extends TestCase
         $engine->invalidateKeys();
         self::assertSame('Alice@Example.com', $engine->openField('customers', 'email', [$row], $stored));
         $this->assertReason('invalid_request', fn () => $engine->invalidateKeys(null, $org));
+
+        // Files by key label: the engine resolves the keys and makes the file_id.
+        $stream = static function (string $bytes) {
+            $s = fopen('php://temp', 'w+b');
+            fwrite($s, $bytes);
+            rewind($s);
+            return $s;
+        };
+        $document = random_bytes(3 * 4096 + 7);
+        $sealed = $stream('');
+        $info = $engine->protectFile($stream($document), $sealed, 'php-contact', $org, 4096);
+        self::assertSame([4, strlen($document)], [(int) $info['chunk_count'], (int) $info['plaintext_length']]);
+        $object = stream_get_contents($sealed, -1, 0);
+        self::assertSame(strlen($object), (int) $info['object_length']);
+        foreach (['whole_file', 'progressive'] as $mode) {
+            $out = $stream('');
+            self::assertSame(strlen($document), $engine->openFile($stream($object), $out, 'php-contact', $mode, $info['file_id']));
+            self::assertSame($document, stream_get_contents($out, -1, 0));
+        }
+        $out = $stream('');
+        self::assertSame(20, $engine->openFileRange($stream($object), 4090, 20, $out, 'php-contact', $info['file_id']));
+        self::assertSame(substr($document, 4090, 20), stream_get_contents($out, -1, 0));
+        $this->assertReason('binding_mismatch', fn () => $engine->openFile($stream($object), $stream(''), 'php-other'));
+        $this->assertReason('context_mismatch', fn () => $engine->openFile($stream($object), $stream(''), 'php-contact', 'whole_file', self::uuid7()));
         $engine->close();
         $this->assertReason('closed', fn () => $engine->protectField('customers', 'email', ['x'], 'x'));
     }
