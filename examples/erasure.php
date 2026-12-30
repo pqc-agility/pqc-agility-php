@@ -65,11 +65,11 @@ $opens = function (string $column, array $value) use ($engine, $customer): strin
 $erasure = new Erasure(withDatabase($config, 'PQCA_ERASE'));
 
 // ---- A legal hold keeps everything; released, erasure can go ahead
-$held = $erasure->setLegalHold($customer, 'Litigation hold LH-12', $actor('LH-12'), orgId: $org);
+$hold = $erasure->setLegalHold($customer, 'Litigation hold LH-12', $actor('LH-12'), orgId: $org);
 $decision = $erasure->requestErasure($customer, 'DSR-2026-000', '2026-12-22', $actor('DSR-2026-000'), orgId: $org);
-echo "legal hold on {$held} keys: erased now ", json_encode($decision['erased']), "\n";
+echo "legal hold {$hold['legal_hold_id']} on {$hold['keys']} keys: erased now ", json_encode($decision['erased']), "\n";
 $erasure->cancelRequest($decision['request_id'], 'superseded', $actor('DSR-2026-000'));
-$erasure->releaseLegalHold($customer, $actor('LH-12'), orgId: $org);
+$erasure->releaseLegalHold($customer, $actor('LH-12'), orgId: $org, legalHoldId: $hold['legal_hold_id']);
 
 // ---- The erasure service: retention first, then the customer's request
 $operator = $actor('DSR-2026-001');
