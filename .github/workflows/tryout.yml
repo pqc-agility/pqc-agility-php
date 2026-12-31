@@ -1,0 +1,52 @@
+name: tryout
+
+# A newcomer's first program on Windows and macOS, installed from the published package as the
+# website's Install section says. By hand, once per release (not on every push: CI stays lean).
+# Run it from the release tag, so the example is the released one:
+#   gh workflow run tryout -R pqc-agility/pqc-agility-php --ref v0.1.0-beta.15 -f version=0.1.0-beta.15
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "The released version, such as 0.1.0-beta.15"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  tryout:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    defaults:
+      run:
+        shell: bash
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - name: The version
+        run: '[[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]] || { echo "not a version: $VERSION"; exit 1; }'
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: "8.5"
+          extensions: ffi, json, zlib, openssl
+          coverage: none
+      - name: composer require and pqca-install, then the first example (sign.php)
+        run: |
+          mkdir app && cd app
+          composer require --no-interaction --no-progress "pqc-agility/pqc-agility:$VERSION"
+          vendor/bin/pqca-install
+          cp ../examples/sign.php .
+          out=$(php sign.php | tr -d '\r')
+          printf '%s\n' "$out"
+          [ "$out" = "$(printf 'bool(true)\nbool(false)')" ] || { echo "sign.php printed something else"; exit 1; }
