@@ -269,6 +269,11 @@ final class Erasure extends Handle
     /**
      * Lifts the tombstone of an erased label, so new values may be written under it again; returns
      * the number of tombstones lifted.
+     *
+     * Erasure is one-way: give a person who comes back a new data subject id, so their old history
+     * stays apart. Keep this for undoing a mistaken erasure, after clearing the person's values from
+     * before it: those never open again (key_not_found before reinstatement, signature_invalid after
+     * it, as they are checked against the new key).
      */
     public function reinstate(string $dataSubjectId, string $keyLabel, Actor $actor, ?string $orgId = null): int
     {

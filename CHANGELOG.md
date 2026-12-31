@@ -17,6 +17,12 @@ says what to check when you update. Changes in the Rust core itself are in its
   erasure example writes and checks a checkpoint. Needs the schema upgrade
   `2027-01-erasure-checkpoints.sql`.
 
+### Documentation
+
+- `reinstate`: erasure is one-way. A person who comes back gets a new data subject id; reinstate only to
+  undo a mistaken erasure, after clearing the person's values from before it. Those never open again:
+  `key_not_found` before reinstatement, `signature_invalid` after it.
+
 ## [0.1.0-beta.14] - 2026-12-31
 
 Users of 0.1.0-beta.13 and earlier should upgrade. This release fixes legal hold weaknesses: with
