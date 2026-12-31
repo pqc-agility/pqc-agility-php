@@ -58,7 +58,7 @@ final class EngineTest extends TestCase
             $ours = array_filter($stored, fn (array $c): bool => $c['signer_key_id'] === $key['signer_key_id']);
             if (count($ours) === count($stored)) {
                 self::assertSame(
-                    $report + ['checkpoints_checked' => 1 + count($stored)],
+                    $report + ['checkpoints_checked' => count($stored)], // the kept copy and its row are one
                     $erasure->verifyEventChainWithCheckpoints([$ecp], includeStored: true, previous: $report),
                 );
             } else {
@@ -72,6 +72,8 @@ final class EngineTest extends TestCase
             $this->expectThrowsPqca(fn () => $erasure->verifyEventChainWithCheckpoints([$past]));
             $this->expectThrowsPqca(fn () => $erasure->verifyEventChainWithCheckpoints($ecp));
             $this->expectThrowsPqca(fn () => $erasure->verifyEventChainWithCheckpoints([$ecp], previous: []));
+            // No checkpoint to check is refused, never passed as checked.
+            $this->assertReason('invalid_request', fn () => $erasure->verifyEventChainWithCheckpoints([]));
         } finally {
             unlink($path);
         }
@@ -112,7 +114,7 @@ final class EngineTest extends TestCase
         $this->assertReason('invalid_request', fn () => $erasure->releaseAllLegalHolds($subject, self::actor(), null, 'x'));
         $this->assertReason(
             'invalid_request',
-            fn () => $erasure->requestErasureAllLabels($subject, 'php-none', '2026-12-30', self::actor(), null, 'x'),
+            fn () => $erasure->requestErasureAllLabels($subject, 'php-none', '2026-12-30', self::actor(), null, false, 'x'),
         );
         $this->assertSame(1, $erasure->releaseAllLegalHolds($subject, self::actor())['holds_released']);
         $report = $erasure->verifyEventChain();
@@ -381,7 +383,7 @@ final class EngineTest extends TestCase
         $job = function (string $today) use ($erasure, $subject): array {
             $mine = [];
             for ($i = 0; $i < 50; $i++) {
-                $batch = $erasure->processDue($today, self::actor());
+                $batch = $erasure->processDue($today, self::actor(), allowFutureDay: true);
                 if ($batch === []) {
                     return $mine;
                 }
@@ -389,6 +391,14 @@ final class EngineTest extends TestCase
             }
             self::fail('processDue kept erasing');
         };
+        // A day after the clock's date is refused unless the caller moves time forward on purpose:
+        // it would erase the tax ID five years early.
+        $this->assertReason('invalid_request', fn () => $erasure->processDue('2032-01-01', self::actor()));
+        $this->assertReason(
+            'invalid_request',
+            fn () => $erasure->requestErasureAllLabels($subject, 'PHP-DSR-3', '2032-01-01', self::actor(), $org),
+        );
+        self::assertSame('ABCDE1234F', $opens('tax_id', $taxId));
         self::assertSame([], $job('2031-12-30'));
         self::assertSame('ABCDE1234F', $opens('tax_id', $taxId));
         self::assertSame(
@@ -397,7 +407,7 @@ final class EngineTest extends TestCase
         );
         self::assertNull($opens('tax_id', $taxId));
 
-        // Reinstated (say the person signs up again): new values, under a new key.
+        // Reinstated (undoing a mistaken erasure): new values, under a new key.
         self::assertSame(1, $erasure->reinstate($subject, 'php-contact-c', self::actor(), $org));
         $again = $engine->protectSubjectField('people', 'email', $row, 'b@example.com', $subject, $org);
         self::assertSame('b@example.com', $opens('email', $again));

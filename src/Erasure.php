@@ -27,7 +27,7 @@ final class Erasure extends Handle
      * $decision = $erasure->requestErasureAllLabels($customerId, 'DSR-2026-001', '2026-12-22', $operator,
      *     orgId: $orgId);
      * print_r($decision['erased']);
-     * $erased = $erasure->processDue('2032-01-01', $operator); // the daily job
+     * $erased = $erasure->processDue(gmdate('Y-m-d'), $operator); // the daily job, with today's date
      * ```
      *
      * Guide: https://pqcagility.dev/docs/guides/erasure/
@@ -193,6 +193,10 @@ final class Erasure extends Handle
      * `request_id`, `erased` (labels), `deferred` (label, `until`, `bases`, `legal_hold`), and
      * `completed`.
      *
+     * `$today` is today's date (UTC) from the clock: a day more than one day after the clock's date
+     * is refused (`invalid_request`), as it would erase data before its retention ends.
+     * `$allowFutureDay` is only for tests that move time forward.
+     *
      * @return array<string, mixed>
      */
     public function requestErasure(
@@ -202,9 +206,10 @@ final class Erasure extends Handle
         string $today,
         Actor $actor,
         ?string $orgId = null,
+        bool $allowFutureDay = false,
     ): array {
         self::requireText('requestErasure', 'keyLabel', $keyLabel);
-        return $this->erasureRequest($dataSubjectId, $keyLabel, $requestRef, $today, $actor, $orgId);
+        return $this->erasureRequest($dataSubjectId, $keyLabel, $requestRef, $today, $actor, $orgId, $allowFutureDay);
     }
 
     /**
@@ -218,9 +223,10 @@ final class Erasure extends Handle
         string $today,
         Actor $actor,
         ?string $orgId = null,
+        bool $allowFutureDay = false,
     ): array {
-        self::noExtraArguments('requestErasureAllLabels', func_num_args(), 5);
-        return $this->erasureRequest($dataSubjectId, null, $requestRef, $today, $actor, $orgId);
+        self::noExtraArguments('requestErasureAllLabels', func_num_args(), 6);
+        return $this->erasureRequest($dataSubjectId, null, $requestRef, $today, $actor, $orgId, $allowFutureDay);
     }
 
     /** @return array<string, mixed> */
@@ -231,10 +237,12 @@ final class Erasure extends Handle
         string $today,
         Actor $actor,
         ?string $orgId,
+        bool $allowFutureDay,
     ): array {
         return $this->call('request_erasure', [
             'org_id' => $orgId, 'data_subject_id' => $dataSubjectId, 'key_label' => $keyLabel,
             'request_ref' => $requestRef, 'today' => $today, 'actor' => $actor,
+            ...($allowFutureDay ? ['allow_future_day' => true] : []),
         ]);
     }
 
@@ -251,13 +259,19 @@ final class Erasure extends Handle
 
     /**
      * The daily job: erases deferred labels that nothing keeps any more (at most `$limit` requests).
-     * Returns the labels erased, so the application can clear their blind indexes.
+     * Returns the labels erased, so the application can clear their blind indexes. `$today` is
+     * today's date (UTC) from the clock: a day more than one day after it is refused
+     * (`invalid_request`); `$allowFutureDay` is only for tests that move time forward.
      *
      * @return list<array<string, mixed>>
      */
-    public function processDue(string $today, Actor $actor, int $limit = 100): array
+    public function processDue(string $today, Actor $actor, int $limit = 100, bool $allowFutureDay = false): array
     {
-        return $this->call('process_due', ['today' => $today, 'limit' => $limit, 'actor' => $actor])['erased'];
+        $request = ['today' => $today, 'limit' => $limit, 'actor' => $actor];
+        if ($allowFutureDay) {
+            $request['allow_future_day'] = true;
+        }
+        return $this->call('process_due', $request)['erased'];
     }
 
     /** Cancels a pending request. */
@@ -348,7 +362,7 @@ final class Erasure extends Handle
         if (!array_is_list($checkpoints)) {
             throw new PqcaException(
                 'invalid_request',
-                'verifyEventChainWithCheckpoints needs a list of checkpoints (it may be empty)',
+                'verifyEventChainWithCheckpoints needs a list of checkpoints (empty only with includeStored; the chain alone is verifyEventChain)',
             );
         }
         $request = ['checkpoints' => $checkpoints, 'include_stored' => $includeStored];

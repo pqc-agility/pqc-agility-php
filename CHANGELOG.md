@@ -17,6 +17,15 @@ says what to check when you update. Changes in the Rust core itself are in its
   erasure example writes and checks a checkpoint. Needs the schema upgrade
   `2027-01-erasure-checkpoints.sql`.
 
+### Changed
+
+- `requestErasure`, `requestErasureAllLabels` and `processDue` refuse a `$today` more than one day
+  after the clock's UTC date (`invalid_request`): it would erase data before its retention ends.
+  Tests that move time forward pass `allowFutureDay: true`.
+- `verifyEventChainWithCheckpoints` refuses a call that ends with no checkpoint to check (an empty
+  list without `includeStored`, or nothing stored); `checkpoints_checked` counts each checkpoint
+  once.
+
 ### Documentation
 
 - `reinstate`: erasure is one-way. A person who comes back gets a new data subject id; reinstate only to
