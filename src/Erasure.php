@@ -193,9 +193,10 @@ final class Erasure extends Handle
      * `request_id`, `erased` (labels), `deferred` (label, `until`, `bases`, `legal_hold`), and
      * `completed`.
      *
-     * `$today` is today's date (UTC) from the clock: a day more than one day after the clock's date
-     * is refused (`invalid_request`), as it would erase data before its retention ends.
-     * `$allowFutureDay` is only for tests that move time forward.
+     * `$today` is today's date ({@see today()}): a later day is refused (`invalid_request`), as it
+     * would erase data before its retention ends; exactly with `erasure.time_zone`, and with one day
+     * of tolerance without it (today is then the UTC date). `$allowFutureDay` is only for tests that
+     * move time forward.
      *
      * @return array<string, mixed>
      */
@@ -260,8 +261,9 @@ final class Erasure extends Handle
     /**
      * The daily job: erases deferred labels that nothing keeps any more (at most `$limit` requests).
      * Returns the labels erased, so the application can clear their blind indexes. `$today` is
-     * today's date (UTC) from the clock: a day more than one day after it is refused
-     * (`invalid_request`); `$allowFutureDay` is only for tests that move time forward.
+     * today's date ({@see today()}): a later day is refused (`invalid_request`). A daily job calls
+     * {@see processDueToday()}; a date is for catching up a missed day. `$allowFutureDay` is only
+     * for tests that move time forward.
      *
      * @return list<array<string, mixed>>
      */
@@ -272,6 +274,34 @@ final class Erasure extends Handle
             $request['allow_future_day'] = true;
         }
         return $this->call('process_due', $request)['erased'];
+    }
+
+    /**
+     * {@see processDue()} for today's date in the configured erasure time zone (`erasure.time_zone`,
+     * UTC without one): what a daily job calls, so it never passes a date.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function processDueToday(Actor $actor, int $limit = 100): array
+    {
+        return $this->call('process_due', ['limit' => $limit, 'actor' => $actor])['erased'];
+    }
+
+    /**
+     * Today's date (`YYYY-MM-DD`) in the configured erasure time zone (`erasure.time_zone`, an IANA
+     * name such as `Asia/Kolkata`; UTC without one): the date for {@see requestErasure()} and
+     * retention rules.
+     */
+    public function today(): string
+    {
+        return (string) $this->call('today')['today'];
+    }
+
+    /** The configured erasure time zone (`erasure.time_zone`), or null. */
+    public function timeZone(): ?string
+    {
+        $zone = $this->call('today')['time_zone'];
+        return $zone === null ? null : (string) $zone;
     }
 
     /** Cancels a pending request. */

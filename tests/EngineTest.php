@@ -399,6 +399,28 @@ final class EngineTest extends TestCase
             fn () => $erasure->requestErasureAllLabels($subject, 'PHP-DSR-3', '2032-01-01', self::actor(), $org),
         );
         self::assertSame('ABCDE1234F', $opens('tax_id', $taxId));
+
+        // Today in the erasure time zone (none configured: the UTC date), and the job without a
+        // date. A named zone (UTC+14 here) moves today and makes the refusal exact; an
+        // abbreviation is refused when the service starts.
+        $day = fn (int $offset): string => gmdate('Y-m-d', time() + 86400 * $offset);
+        self::assertContains($erasure->today(), [$day(0), $day(-1)]);
+        self::assertNull($erasure->timeZone());
+        self::assertIsArray($erasure->processDueToday(self::actor(), 1));
+        $zoned = new Erasure(self::config('PQCA_PHP_ERA', erasure: ['time_zone' => 'Pacific/Kiritimati']));
+        self::assertSame('Pacific/Kiritimati', $zoned->timeZone());
+        $local = $zoned->today();
+        self::assertContains($local, [$day(0), $day(1), $day(-1)]);
+        $tomorrow = gmdate('Y-m-d', strtotime($local . ' 00:00:00 UTC') + 86400);
+        $this->assertReason('invalid_request', fn () => $zoned->processDue($tomorrow, self::actor()));
+        $zoned->close();
+        foreach (['IST', '+05:30', 'asia/kolkata'] as $zone) {
+            $e = $this->assertReason(
+                'invalid_config',
+                fn () => new Erasure(self::config('PQCA_PHP_ERA', erasure: ['time_zone' => $zone])),
+            );
+            self::assertStringContainsString('erasure.time_zone', $e->getMessage());
+        }
         self::assertSame([], $job('2031-12-30'));
         self::assertSame('ABCDE1234F', $opens('tax_id', $taxId));
         self::assertSame(

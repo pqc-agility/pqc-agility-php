@@ -88,12 +88,13 @@ if (!str_starts_with($opens('newsletter_email', $email), 'refused')) {
 }
 echo 'tax ID: ', $opens('tax_id', $taxId), "\n";
 
-// In production, a daily job runs processDue(today, ...) over every pending request and reports the
-// labels it erased, so the application can clear their blind indexes. A shared database may hold
-// other pending requests, so this example processes only its own: the same request again, dated the
-// first day after the retention ends, returns the existing request and erases the rest. A real job
-// passes today's date from the clock: a later day is refused, as it would erase data early. This
-// example moves time forward to 2032, so it asks for that explicitly.
+// In production, a daily job runs processDueToday(...) (today's date in erasure.time_zone) over
+// every pending request and reports the labels it erased, so the application can clear their blind
+// indexes. A shared database may hold other pending requests, so this example processes only its
+// own: the same request again, dated the first day after the retention ends, returns the existing
+// request and erases the rest. A request passes today's date (erasure.today()): a later day is
+// refused, as it would erase data early. This example moves time forward to 2032, so it asks for
+// that explicitly.
 $done = $erasure->requestErasureAllLabels($customer, 'DSR-2026-001', '2032-01-01', $operator, orgId: $org, allowFutureDay: true);
 echo 'erased on 2032-01-01: ', json_encode($done['erased']), "\n";
 echo 'tax ID: ', $opens('tax_id', $taxId), "\n";
