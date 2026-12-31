@@ -4,7 +4,8 @@ Post-quantum cryptographic agility for application data in PHP: protect database
 
 This package implements the [PQC Agility specification](https://github.com/pqc-agility/spec) (Blueprint v8.2). Its cryptography and I/O come from the Rust core, [`pqc-agility-rust`](https://github.com/pqc-agility/pqc-agility-rust), through its C interface and PHP's FFI extension.
 
-**Status:** a pre-release for evaluation. Interfaces and byte formats may change before 1.0.
+**Status:** a pre-release for evaluation. APIs may change before 1.0; byte formats stay readable
+([stability and versioning](https://github.com/pqc-agility/spec/blob/main/docs/stability-and-versioning.md)).
 
 ## Install
 
