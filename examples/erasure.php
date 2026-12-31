@@ -99,6 +99,27 @@ if (!str_starts_with($opens('tax_id', $taxId), 'refused')) {
     throw new RuntimeException('an erased value opened');
 }
 
+// ---- Evidence: a signed checkpoint of the erasure event chain
+// Every erasure and hold is an event in a hash chain. A checkpoint signs the chain's position with
+// a key the database cannot use, so someone with database access cannot rebuild or shorten the
+// chain unnoticed. In production the signer is a KMS key (audit_checkpoints.signer) and the trusted
+// public keys come from configuration; this example generates a key file for itself.
+$key = (new Provisioning(withDatabase($config, 'PQCA_PROV')))->generateCheckpointKey();
+$path = tempnam(sys_get_temp_dir(), 'pqca-cp');
+chmod($path, 0600);
+file_put_contents($path, $key['key_file']);
+try {
+    $evidence = new Erasure(withDatabase($config, 'PQCA_ERASE') + ['audit_checkpoints' => [
+        'signer' => ['kind' => 'key_file', 'path' => $path],
+        'trusted_keys' => [$key['signer_key_id'] => $key['public_key_b64']],
+    ]]);
+    $checkpoint = $evidence->writeErasureCheckpoint(); // keep a copy outside the database
+    $report = $evidence->verifyEventChainWithCheckpoints([$checkpoint]);
+    echo "erasure event chain intact: {$report['events']} events, {$report['checkpoints_checked']} checkpoint checked\n";
+} finally {
+    unlink($path);
+}
+
 /** The configuration file: `PQCA_CONFIG`, or the development example next to this file. */
 function configFile(): string
 {

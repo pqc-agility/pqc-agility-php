@@ -8,6 +8,15 @@ says what to check when you update. Changes in the Rust core itself are in its
 
 ## [Unreleased]
 
+### Added
+
+- Signed checkpoints of the erasure event chain: `Erasure::writeErasureCheckpoint()`, `Erasure::erasureCheckpoints()` and
+  `Erasure::verifyEventChainWithCheckpoints(array $checkpoints, bool $includeStored = false, ?array $previous = null)`. One `audit_checkpoints` signer and its
+  trusted keys serve both chains. A chain rebuilt with valid hashes, removed events, an unknown
+  key, a checkpoint of the audit chain, or one past the end of the chain fail verification. The
+  erasure example writes and checks a checkpoint. Needs the schema upgrade
+  `2027-01-erasure-checkpoints.sql`.
+
 ## [0.1.0-beta.14] - 2026-12-31
 
 Users of 0.1.0-beta.13 and earlier should upgrade. This release fixes legal hold weaknesses: with

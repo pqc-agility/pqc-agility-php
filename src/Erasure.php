@@ -324,18 +324,81 @@ final class Erasure extends Handle
     }
 
     /**
+     * `verifyEventChain` (with `$previous`: `verifyEventChainWith`), and also checks the chain
+     * against signed checkpoints under the `audit_checkpoints.trusted_keys` of the configuration:
+     * pass the copies kept outside the database; `$includeStored` also checks the rows in
+     * `data_subject_erasure_checkpoints`. A rebuilt chain, removed events, an unknown key, a
+     * checkpoint of the audit chain, or one past the end of the chain throw. Returns the
+     * `verifyEventChain` result plus `checkpoints_checked`.
+     *
+     * @param list<array<string, mixed>> $checkpoints
+     * @param array{events: int, last_row_hash: string}|null $previous
+     * @return array{events: int, unchained_before_upgrade: int, last_row_hash: string, last_erasure_event_id: ?string, checkpoints_checked: int}
+     */
+    public function verifyEventChainWithCheckpoints(
+        array $checkpoints,
+        bool $includeStored = false,
+        ?array $previous = null,
+    ): array {
+        if (!array_is_list($checkpoints)) {
+            throw new PqcaException(
+                'invalid_request',
+                'verifyEventChainWithCheckpoints needs a list of checkpoints (it may be empty)',
+            );
+        }
+        $request = ['checkpoints' => $checkpoints, 'include_stored' => $includeStored];
+        if ($previous !== null) {
+            if (!isset($previous['events'], $previous['last_row_hash'])) {
+                throw new PqcaException(
+                    'invalid_request',
+                    '$previous is the result of an earlier verification (events, last_row_hash)',
+                );
+            }
+            $request['previous_events'] = $previous['events'];
+            $request['previous_last_row_hash'] = $previous['last_row_hash'];
+        }
+        return $this->eventChain($request);
+    }
+
+    /**
+     * Writes a signed checkpoint of the erasure event chain with `audit_checkpoints.signer` (one
+     * signer serves both chains; erasure operator credential). Keep the returned record outside
+     * the database too: a write-once bucket, a ticket, or a log service.
+     *
+     * @return array<string, mixed>
+     */
+    public function writeErasureCheckpoint(): array
+    {
+        return $this->call('write_erasure_checkpoint');
+    }
+
+    /**
+     * The checkpoints stored in `data_subject_erasure_checkpoints`, oldest first.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function erasureCheckpoints(): array
+    {
+        return array_values($this->call('erasure_checkpoints')['checkpoints']);
+    }
+
+    /**
      * @param array<string, mixed> $request
-     * @return array{events: int, unchained_before_upgrade: int, last_row_hash: string, last_erasure_event_id: ?string}
+     * @return array{events: int, unchained_before_upgrade: int, last_row_hash: string, last_erasure_event_id: ?string, checkpoints_checked?: int}
      */
     private function eventChain(array $request): array
     {
         $r = $this->call('verify_event_chain', $request);
-        return [
+        $report = [
             'events' => (int) $r['events'],
             'unchained_before_upgrade' => (int) $r['unchained_before_upgrade'],
             'last_row_hash' => (string) $r['last_row_hash'],
             'last_erasure_event_id' => $r['last_erasure_event_id'] ?? null,
         ];
+        if (array_key_exists('checkpoints', $request)) {
+            $report['checkpoints_checked'] = (int) $r['checkpoints_checked'];
+        }
+        return $report;
     }
 
     /**

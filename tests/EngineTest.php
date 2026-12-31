@@ -44,6 +44,22 @@ final class EngineTest extends TestCase
             $this->expectThrowsPqca(fn () => $admin->verifyAuditChainWith([$forged]));
             $writer = new Provisioning(self::config('PQCA_PHP_PROV', audit_checkpoints: $signed));
             $this->expectThrowsPqca(fn () => $writer->writeCheckpoint());
+            // The same signer serves the erasure event chain, under the erasure operator's role.
+            self::roleEnv('PQCA_PHP_ERA', 'pqca_erase', 'erase-test-only');
+            $erasure = new Erasure(self::config('PQCA_PHP_ERA', audit_checkpoints: $signed));
+            $report = $erasure->verifyEventChain();
+            $ecp = $erasure->writeErasureCheckpoint();
+            self::assertSame('data_subject_erasure_events', $ecp['chain_name']);
+            self::assertSame((string) $report['events'], $ecp['event_count']);
+            self::assertContains($ecp, $erasure->erasureCheckpoints());
+            self::assertSame(
+                $report + ['checkpoints_checked' => 2],
+                $erasure->verifyEventChainWithCheckpoints([$ecp], includeStored: true, previous: $report),
+            );
+            $past = ['event_count' => (string) ($report['events'] + 1)] + $ecp;
+            $this->expectThrowsPqca(fn () => $erasure->verifyEventChainWithCheckpoints([$past]));
+            $this->expectThrowsPqca(fn () => $erasure->verifyEventChainWithCheckpoints($ecp));
+            $this->expectThrowsPqca(fn () => $erasure->verifyEventChainWithCheckpoints([$ecp], previous: []));
         } finally {
             unlink($path);
         }
