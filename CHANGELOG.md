@@ -9,10 +9,13 @@ says what to check when you update. Changes in the Rust core itself are in its
 ## [Unreleased]
 
 ### Added
-- `Erasure::verifyEventChain($previous)`: pass the report of an earlier verification, kept outside the database, and
+- `Erasure::verifyEventChainWith(array $previous)`: pass the report of an earlier verification, kept outside the database, and
   verification also fails unless its last hash is still the hash of event number `events`
-  (events removed with the chain head set back). Verification also fails when a legal hold
-  record has no matching event for its placement or release, or was re-opened directly. Needs the schema upgrades of this release.
+  (events removed up to that position with the chain head set back). A missing report
+  (an empty array, or `null` values) is refused with `invalid_request`, never read as "no earlier report";
+  `verifyEventChain` itself takes no report. Verification also fails when a legal hold record
+  has no matching event for its placement or release, or was re-opened directly. Needs the
+  schema upgrades of this release.
 - **Legal hold records.** Each legal hold is recorded with its own identifier; a data subject can
   have several, and its keys stay held until every one is released. `Erasure::releaseLegalHold(...,
   legalHoldId: null)` releases one hold by its identifier, or every open hold of the subject.
@@ -40,6 +43,10 @@ says what to check when you update. Changes in the Rust core itself are in its
   Needs the Rust core from 0.1.0-beta.14 and the schema upgrade `2026-12-erasure-chain.sql`.
 
 ### Changed
+- **Breaking:** `releaseRetention($dataSubjectId, $keyLabel, $basisRef, $actor, $orgId = null)` needs the label; a rule set without a label, which covers every label
+  of the subject, is released by `releaseSubjectRetention($dataSubjectId, $basisRef, $actor, $orgId = null)`. A missing label (`''`, as a misspelt key or a failed
+  lookup gives) is refused with `invalid_request` instead of releasing the subject-wide rule,
+  which could make every label of the subject erasable. `releaseAllLegalHolds`, `requestErasureAllLabels` and `releaseSubjectRetention` refuse more arguments than they take (`invalid_request`): PHP would drop a label or hold id written for the narrow method, so the call would release or erase more than meant.
 - **Breaking:** "all" has a method of its own. `releaseLegalHold($dataSubjectId, $legalHoldId, $actor, $orgId = null)` needs the hold id, and
   `releaseAllLegalHolds($dataSubjectId, $actor, $orgId = null)` releases every open hold; `requestErasure($dataSubjectId, $keyLabel, $requestRef, $today, $actor, $orgId = null)` needs the label, and `requestErasureAllLabels($dataSubjectId, $requestRef, $today, $actor, $orgId = null)` erases every label. A
   missing hold id or label (`null` or `''`, or an empty string, as a misspelt key or a failed lookup

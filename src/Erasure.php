@@ -66,13 +66,42 @@ final class Erasure extends Handle
         ])['constraints'];
     }
 
-    /** Releases a retention rule (e.g. the obligation ended early); returns the number released. */
+    /**
+     * Releases the retention rule `$basisRef` of the subject's label `$keyLabel` (e.g. the
+     * obligation ended early); for a rule set without a label, which covers every label of the
+     * subject, call `releaseSubjectRetention`. Returns the number released.
+     */
     public function releaseRetention(
+        string $dataSubjectId,
+        string $keyLabel,
+        string $basisRef,
+        Actor $actor,
+        ?string $orgId = null,
+    ): int {
+        self::requireText('releaseRetention', 'keyLabel', $keyLabel);
+        return $this->retentionRelease($dataSubjectId, $keyLabel, $basisRef, $actor, $orgId);
+    }
+
+    /**
+     * Releases the retention rule `$basisRef` set without a label (it covers every label of the
+     * subject); returns the number released.
+     */
+    public function releaseSubjectRetention(
         string $dataSubjectId,
         string $basisRef,
         Actor $actor,
         ?string $orgId = null,
-        ?string $keyLabel = null,
+    ): int {
+        self::noExtraArguments('releaseSubjectRetention', func_num_args(), 4);
+        return $this->retentionRelease($dataSubjectId, null, $basisRef, $actor, $orgId);
+    }
+
+    private function retentionRelease(
+        string $dataSubjectId,
+        ?string $keyLabel,
+        string $basisRef,
+        Actor $actor,
+        ?string $orgId,
     ): int {
         return (int) $this->call('release_retention', [
             'org_id' => $orgId, 'data_subject_id' => $dataSubjectId, 'key_label' => $keyLabel,
@@ -130,7 +159,22 @@ final class Erasure extends Handle
      */
     public function releaseAllLegalHolds(string $dataSubjectId, Actor $actor, ?string $orgId = null): array
     {
+        self::noExtraArguments('releaseAllLegalHolds', func_num_args(), 3);
         return $this->releaseHolds($dataSubjectId, null, $actor, $orgId);
+    }
+
+    /**
+     * A call to an "all" method with more arguments than it takes was meant for the narrow method
+     * (an extra label or hold id): refused, as PHP would otherwise drop the extra argument.
+     */
+    private static function noExtraArguments(string $method, int $given, int $max): void
+    {
+        if ($given > $max) {
+            throw new PqcaException(
+                'invalid_request',
+                "$method takes at most $max arguments; to narrow the call to one label or hold, use the method that takes it",
+            );
+        }
     }
 
     /** @return array{holds_released: int, keys: int} */
@@ -175,6 +219,7 @@ final class Erasure extends Handle
         Actor $actor,
         ?string $orgId = null,
     ): array {
+        self::noExtraArguments('requestErasureAllLabels', func_num_args(), 5);
         return $this->erasureRequest($dataSubjectId, null, $requestRef, $today, $actor, $orgId);
     }
 
@@ -235,27 +280,55 @@ final class Erasure extends Handle
     /**
      * Verifies the erasure event hash chain; throws if an event was changed outside the library
      * or inserted between two others, if an event or the chain head is missing, if the events
-     * written before the chain began changed, or if a legal hold record has no event for its
-     * placement or release. Returns `events` (chained events, all checked),
+     * written before the chain began changed, or if a legal hold record has no matching event for
+     * its placement or release. Returns `events` (chained events, all checked),
      * `unchained_before_upgrade` (events written before the database upgrade that added the
-     * chain: counted, not checked), `last_row_hash` and `last_erasure_event_id`.
+     * chain: counted, not checked), `last_row_hash` and `last_erasure_event_id`. Keep the result
+     * outside the database and pass it to `verifyEventChainWith` next time.
      *
-     * Keep the result outside the database and pass it as `$previous` next time: its
-     * `last_row_hash` must still be the hash of event number `events`, so events removed with
-     * the chain head set back to match throw too (only those two keys are read).
-     *
-     * @param array{events: int, last_row_hash: string}|null $previous
      * @return array{events: int, unchained_before_upgrade: int, last_row_hash: string, last_erasure_event_id: ?string}
      */
-    public function verifyEventChain(?array $previous = null): array
+    public function verifyEventChain(): array
     {
-        $request = [];
-        if ($previous !== null) {
-            $request = [
-                'previous_events' => (int) $previous['events'],
-                'previous_last_row_hash' => (string) $previous['last_row_hash'],
-            ];
+        if (func_num_args() > 0) {
+            throw new PqcaException(
+                'invalid_request',
+                'verifyEventChain takes no arguments; to check against an earlier report, call verifyEventChainWith',
+            );
         }
+        return $this->eventChain([]);
+    }
+
+    /**
+     * `verifyEventChain`, and also checks the chain against `$previous`, the result of an earlier
+     * verification kept outside the database: its `last_row_hash` must still be the hash of event
+     * number `events`, so events removed up to that position with the chain head set back to
+     * match throw too (only those two keys are read).
+     *
+     * @param array{events: int, last_row_hash: string} $previous
+     * @return array{events: int, unchained_before_upgrade: int, last_row_hash: string, last_erasure_event_id: ?string}
+     */
+    public function verifyEventChainWith(array $previous): array
+    {
+        if (!isset($previous['events'], $previous['last_row_hash'])) {
+            throw new PqcaException(
+                'invalid_request',
+                'verifyEventChainWith needs the result of an earlier verification (events, last_row_hash);'
+                . ' without one, call verifyEventChain',
+            );
+        }
+        return $this->eventChain([
+            'previous_events' => $previous['events'],
+            'previous_last_row_hash' => $previous['last_row_hash'],
+        ]);
+    }
+
+    /**
+     * @param array<string, mixed> $request
+     * @return array{events: int, unchained_before_upgrade: int, last_row_hash: string, last_erasure_event_id: ?string}
+     */
+    private function eventChain(array $request): array
+    {
         $r = $this->call('verify_event_chain', $request);
         return [
             'events' => (int) $r['events'],

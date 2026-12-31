@@ -80,6 +80,12 @@ final class EngineTest extends TestCase
             'invalid_request',
             fn () => $erasure->requestErasure($subject, '', 'php-none', '2026-12-30', self::actor()),
         );
+        // An "all" method with an extra argument (a hold id or label meant to narrow it) is refused.
+        $this->assertReason('invalid_request', fn () => $erasure->releaseAllLegalHolds($subject, self::actor(), null, 'x'));
+        $this->assertReason(
+            'invalid_request',
+            fn () => $erasure->requestErasureAllLabels($subject, 'php-none', '2026-12-30', self::actor(), null, 'x'),
+        );
         $this->assertSame(1, $erasure->releaseAllLegalHolds($subject, self::actor())['holds_released']);
         $report = $erasure->verifyEventChain();
         $this->assertGreaterThanOrEqual(5, $report['events']);
@@ -87,9 +93,12 @@ final class EngineTest extends TestCase
         $this->assertMatchesRegularExpression('/^[0-9a-f]{64}$/', $report['last_row_hash']);
         $this->assertNotNull($report['last_erasure_event_id']);
         // A report kept from an earlier verification is checked against the chain.
-        $this->assertSame($report, $erasure->verifyEventChain($report));
+        $this->assertSame($report, $erasure->verifyEventChainWith($report));
+        // A missing earlier report is refused, never read as "no earlier report".
+        $this->assertReason('invalid_request', fn () => $erasure->verifyEventChainWith([]));
+        $this->assertReason('invalid_request', fn () => $erasure->verifyEventChain($report));
         try {
-            $erasure->verifyEventChain(['events' => $report['events'] + 1] + $report);
+            $erasure->verifyEventChainWith(['events' => $report['events'] + 1] + $report);
             self::fail('expected a chain with fewer events than the saved report to fail');
         } catch (PqcaException $e) {
             $this->assertNotSame('', $e->reason);
@@ -106,6 +115,14 @@ final class EngineTest extends TestCase
                 $this->assertSame('invalid_request', $e->reason);
             }
         }
+        // A retention rule of one label needs the label; the subject-wide rule has its own method.
+        $this->assertReason('invalid_request', fn () => $erasure->releaseRetention($subject, '', 'php-chain', self::actor()));
+        $this->assertSame(0, $erasure->releaseRetention($subject, 'php-none', 'php-chain', self::actor()));
+        $this->assertReason(
+            'invalid_request',
+            fn () => $erasure->releaseSubjectRetention($subject, 'php-chain', self::actor(), null, 'php-none'),
+        );
+        $this->assertSame(1, $erasure->releaseSubjectRetention($subject, 'php-chain', self::actor()));
     }
 
     public function testListAndMoveTransitionActions(): void
