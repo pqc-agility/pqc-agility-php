@@ -27,7 +27,7 @@ final class Erasure extends Handle
      * $decision = $erasure->requestErasureAllLabels($customerId, 'DSR-2026-001', '2026-12-22', $operator,
      *     orgId: $orgId);
      * print_r($decision['erased']);
-     * $erased = $erasure->processDue(gmdate('Y-m-d'), $operator); // the daily job, with today's date
+     * $erased = $erasure->processDueToday($operator); // the daily job: today, in erasure.time_zone
      * ```
      *
      * Guide: https://pqcagility.dev/docs/guides/erasure/
