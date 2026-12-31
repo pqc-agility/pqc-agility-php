@@ -95,7 +95,7 @@ echo 'tax ID: ', $opens('tax_id', $taxId), "\n";
 // request and erases the rest. A request passes today's date (erasure.today()): a later day is
 // refused, as it would erase data early. This example moves time forward to 2032, so it asks for
 // that explicitly.
-$done = $erasure->requestErasureAllLabels($customer, 'DSR-2026-001', '2032-01-01', $operator, orgId: $org, allowFutureDay: true);
+$done = $erasure->requestErasureAllLabels($customer, 'DSR-2026-001', '2032-01-01', $operator, orgId: $org, simulateFutureDate: true);
 echo 'erased on 2032-01-01: ', json_encode($done['erased']), "\n";
 echo 'tax ID: ', $opens('tax_id', $taxId), "\n";
 if (!str_starts_with($opens('tax_id', $taxId), 'refused')) {

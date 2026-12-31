@@ -168,13 +168,13 @@ final class Erasure extends Handle
      * (an extra label or hold id): refused, as PHP would otherwise drop the extra argument.
      */
     /**
-     * `$allowFutureDay` must be a real boolean: PHP would turn a string such as "false" into true in
+     * `$simulateFutureDate` must be a real boolean: PHP would turn a string such as "false" into true in
      * a file without strict types, and a stray extra argument would become the flag.
      */
     private static function futureDay(string $method, mixed $allow): bool
     {
         if (!is_bool($allow)) {
-            throw new PqcaException('invalid_request', "$method: allowFutureDay must be true or false");
+            throw new PqcaException('invalid_request', "$method: simulateFutureDate must be true or false");
         }
         return $allow;
     }
@@ -207,7 +207,7 @@ final class Erasure extends Handle
      *
      * `$today` is today's date ({@see today()}): a later day is refused (`invalid_request`), as it
      * would erase data before its retention ends; exactly with `erasure.time_zone`, and with one day
-     * of tolerance without it (today is then the UTC date). `$allowFutureDay` is only for tests that
+     * of tolerance without it (today is then the UTC date). `$simulateFutureDate` is only for tests that
      * move time forward.
      *
      * @return array<string, mixed>
@@ -219,11 +219,11 @@ final class Erasure extends Handle
         string $today,
         Actor $actor,
         ?string $orgId = null,
-        mixed $allowFutureDay = false,
+        mixed $simulateFutureDate = false,
     ): array {
         self::requireText('requestErasure', 'keyLabel', $keyLabel);
         return $this->erasureRequest($dataSubjectId, $keyLabel, $requestRef, $today, $actor, $orgId,
-            self::futureDay('requestErasure', $allowFutureDay));
+            self::futureDay('requestErasure', $simulateFutureDate));
     }
 
     /**
@@ -237,11 +237,11 @@ final class Erasure extends Handle
         string $today,
         Actor $actor,
         ?string $orgId = null,
-        mixed $allowFutureDay = false,
+        mixed $simulateFutureDate = false,
     ): array {
         self::noExtraArguments('requestErasureAllLabels', func_num_args(), 6);
         return $this->erasureRequest($dataSubjectId, null, $requestRef, $today, $actor, $orgId,
-            self::futureDay('requestErasureAllLabels', $allowFutureDay));
+            self::futureDay('requestErasureAllLabels', $simulateFutureDate));
     }
 
     /** @return array<string, mixed> */
@@ -252,12 +252,12 @@ final class Erasure extends Handle
         string $today,
         Actor $actor,
         ?string $orgId,
-        bool $allowFutureDay,
+        bool $simulateFutureDate,
     ): array {
         return $this->call('request_erasure', [
             'org_id' => $orgId, 'data_subject_id' => $dataSubjectId, 'key_label' => $keyLabel,
             'request_ref' => $requestRef, 'today' => $today, 'actor' => $actor,
-            ...($allowFutureDay ? ['allow_future_day' => true] : []),
+            ...($simulateFutureDate ? ['simulate_future_date' => true] : []),
         ]);
     }
 
@@ -276,17 +276,17 @@ final class Erasure extends Handle
      * The daily job: erases deferred labels that nothing keeps any more (at most `$limit` requests).
      * Returns the labels erased, so the application can clear their blind indexes. `$today` is
      * today's date ({@see today()}): a later day is refused (`invalid_request`). A daily job calls
-     * {@see processDueToday()}; a date is for catching up a missed day. `$allowFutureDay` is only
+     * {@see processDueToday()}; a date is for catching up a missed day. `$simulateFutureDate` is only
      * for tests that move time forward.
      *
      * @return list<array<string, mixed>>
      */
-    public function processDue(string $today, Actor $actor, int $limit = 100, mixed $allowFutureDay = false): array
+    public function processDue(string $today, Actor $actor, int $limit = 100, mixed $simulateFutureDate = false): array
     {
-        $allowFutureDay = self::futureDay('processDue', $allowFutureDay);
+        $simulateFutureDate = self::futureDay('processDue', $simulateFutureDate);
         $request = ['today' => $today, 'limit' => $limit, 'actor' => $actor];
-        if ($allowFutureDay) {
-            $request['allow_future_day'] = true;
+        if ($simulateFutureDate) {
+            $request['simulate_future_date'] = true;
         }
         return $this->call('process_due', $request)['erased'];
     }

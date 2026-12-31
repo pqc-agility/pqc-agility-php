@@ -26,7 +26,7 @@ says what to check when you update. Changes in the Rust core itself are in its
 
 - `requestErasure`, `requestErasureAllLabels` and `processDue` refuse a `$today` more than one day
   after the clock's UTC date (`invalid_request`): it would erase data before its retention ends.
-  Tests that move time forward pass `allowFutureDay: true`.
+  Tests that move time forward pass `simulateFutureDate: true`.
 - `verifyEventChainWithCheckpoints` refuses a call that ends with no checkpoint to check (an empty
   list without `includeStored`, or nothing stored); `checkpoints_checked` counts each checkpoint
   once.

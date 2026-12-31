@@ -383,7 +383,7 @@ final class EngineTest extends TestCase
         $job = function (string $today) use ($erasure, $subject): array {
             $mine = [];
             for ($i = 0; $i < 50; $i++) {
-                $batch = $erasure->processDue($today, self::actor(), allowFutureDay: true);
+                $batch = $erasure->processDue($today, self::actor(), simulateFutureDate: true);
                 if ($batch === []) {
                     return $mine;
                 }
