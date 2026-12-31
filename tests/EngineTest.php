@@ -52,9 +52,21 @@ final class EngineTest extends TestCase
             self::assertSame('data_subject_erasure_events', $ecp['chain_name']);
             self::assertSame((string) $report['events'], $ecp['event_count']);
             self::assertContains($ecp, $erasure->erasureCheckpoints());
+            // Stored checkpoints too: those of other runs in a shared database are under keys not
+            // trusted here, and are refused.
+            $stored = $erasure->erasureCheckpoints();
+            $ours = array_filter($stored, fn (array $c): bool => $c['signer_key_id'] === $key['signer_key_id']);
+            if (count($ours) === count($stored)) {
+                self::assertSame(
+                    $report + ['checkpoints_checked' => 1 + count($stored)],
+                    $erasure->verifyEventChainWithCheckpoints([$ecp], includeStored: true, previous: $report),
+                );
+            } else {
+                $this->expectThrowsPqca(fn () => $erasure->verifyEventChainWithCheckpoints([$ecp], includeStored: true));
+            }
             self::assertSame(
-                $report + ['checkpoints_checked' => 2],
-                $erasure->verifyEventChainWithCheckpoints([$ecp], includeStored: true, previous: $report),
+                $report + ['checkpoints_checked' => 1],
+                $erasure->verifyEventChainWithCheckpoints([$ecp], previous: $report),
             );
             $past = ['event_count' => (string) ($report['events'] + 1)] + $ecp;
             $this->expectThrowsPqca(fn () => $erasure->verifyEventChainWithCheckpoints([$past]));
