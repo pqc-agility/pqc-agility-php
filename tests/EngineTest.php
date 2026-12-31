@@ -278,6 +278,134 @@ final class EngineTest extends TestCase
         $this->assertReason('closed', fn () => $engine->protectField('customers', 'email', ['x'], 'x'));
     }
 
+    /** Mode C subject fields and wire envelopes between two organizations, through the engine. */
+    public function testSubjectFieldsAndWireBetweenTwoOrganizations(): void
+    {
+        [$sender, $receiver, $service] = [self::uuid7(), self::uuid7(), 'php-w-' . substr(self::uuid7(), 24)];
+        $admin = new Provisioning(self::config('PQCA_PHP_POL'));
+        foreach ([$sender, $receiver] as $org) {
+            $admin->assignProfile('NIST_FIPS', '2026-01-01', self::actor(), $org);
+        }
+        $prov = new Provisioning(self::config('PQCA_PHP_PROV'));
+        $prov->addKeyVersion('php-subj', self::actor(), $sender, subjectKek: true);
+        $prov->upsertFieldPolicy(self::actor(), [
+            'service_name' => $service, 'table_name' => 'patients', 'column_name' => 'diagnosis',
+            'classification' => 'sensitive', 'key_label' => 'php-subj', 'data_subject_scope' => true,
+        ]);
+        $prov->addKeyVersion('php-out', self::actor(), $sender);
+        $prov->addKeyVersion('php-in', self::actor(), $receiver, kemAlgorithm: 'ML-KEM-768');
+
+        $engine = new Engine(self::config('PQCA_PHP_RT', service_name: $service));
+        // Mode C: a per-subject key, verified before it is unwrapped.
+        [$row, $subject] = [[self::uuid7()], self::uuid7()];
+        $v = $engine->protectSubjectField('patients', 'diagnosis', $row, 'flu', $subject, $sender);
+        self::assertSame('flu', $engine->openSubjectField('patients', 'diagnosis', $row, $v, $subject));
+        $this->expectThrowsPqca(fn () => $engine->openSubjectField('patients', 'diagnosis', $row, $v, self::uuid7()));
+
+        // Each organization publishes its public keys and registers the other as a counterparty.
+        $signPub = $engine->publicKeys('php-out', 1, $sender);
+        $kemPub = $engine->publicKeys('php-in', 1, $receiver);
+        self::assertNotNull($signPub['signature']);
+        self::assertSame('ML-KEM-768', $kemPub['encryption']['kem_algorithm']);
+        $toReceiver = $prov->registerCounterparty($receiver, 'Receiver Bank', self::actor(), $sender);
+        $prov->importCounterpartyKeys($toReceiver, 'php-in', 1, self::actor(), encryption: $kemPub['encryption']);
+        $prov->upsertWireChannelPolicy(self::actor(), [
+            'org_id' => $sender, 'counterparty_id' => $toReceiver, 'channel' => 'b2b', 'direction' => 'outbound',
+            'signer_key_label' => 'php-out', 'recipient_key_label' => 'php-in', 'replay_window_seconds' => 300,
+        ]);
+        $fromSender = $prov->registerCounterparty($sender, 'Sender Bank', self::actor(), $receiver);
+        $prov->importCounterpartyKeys($fromSender, 'php-out', 1, self::actor(), signature: $signPub['signature']);
+        $prov->upsertWireChannelPolicy(self::actor(), [
+            'org_id' => $receiver, 'counterparty_id' => $fromSender, 'channel' => 'b2b', 'direction' => 'inbound',
+            'signer_key_label' => 'php-out', 'recipient_key_label' => 'php-in', 'replay_window_seconds' => 300,
+        ]);
+
+        $engine = new Engine(self::config('PQCA_PHP_RT', service_name: $service));
+        $messageId = self::uuid7();
+        $env = $engine->sealWire('b2b', $sender, '{"amount":"10.00"}', $toReceiver, $messageId, 'POST /v1/payments');
+        $opened = $engine->openWire($env, 'b2b', $receiver, 'POST /v1/payments');
+        self::assertSame('{"amount":"10.00"}', $opened['payload']);
+        self::assertSame([$sender, $messageId], [$opened['sender_org_id'], $opened['message_id']]);
+        $this->assertReason('replay_detected', fn () => $engine->openWire($env, 'b2b', $receiver, 'POST /v1/payments'));
+        $this->assertReason('context_mismatch', fn () => $engine->openWire($env, 'b2b', $receiver, 'POST /v1/refunds'));
+    }
+
+    /**
+     * Erasure end to end: one label now; every label, with one kept by a retention rule until the
+     * daily job erases it; erased values no longer open, kept ones do; a reinstated label takes new values.
+     */
+    public function testErasureOfSubjectFields(): void
+    {
+        self::roleEnv('PQCA_PHP_ERA', 'pqca_erase', 'erase-test-only');
+        [$org, $service] = [self::uuid7(), 'php-e-' . substr(self::uuid7(), 24)];
+        (new Provisioning(self::config('PQCA_PHP_POL')))->assignProfile('NIST_FIPS', '2026-01-01', self::actor(), $org);
+        $prov = new Provisioning(self::config('PQCA_PHP_PROV'));
+        foreach (['php-contact-c' => 'email', 'php-kyc-c' => 'tax_id'] as $label => $column) {
+            $prov->addKeyVersion($label, self::actor(), $org, subjectKek: true);
+            $prov->upsertFieldPolicy(self::actor(), [
+                'service_name' => $service, 'table_name' => 'people', 'column_name' => $column,
+                'classification' => 'sensitive', 'key_label' => $label, 'data_subject_scope' => true,
+            ]);
+        }
+        [$subject, $row] = [self::uuid7(), [self::uuid7()]];
+        $engine = new Engine(self::config('PQCA_PHP_RT', service_name: $service));
+        $erasure = new Erasure(self::config('PQCA_PHP_ERA'));
+        $opens = function (string $column, array $value, string $refused = 'key_not_found') use ($engine, $row, $subject): ?string {
+            try {
+                return $engine->openSubjectField('people', $column, $row, $value, $subject);
+            } catch (PqcaException $e) {
+                self::assertSame($refused, $e->reason);
+                return null;
+            }
+        };
+
+        $email = $engine->protectSubjectField('people', 'email', $row, 'a@example.com', $subject, $org);
+        $taxId = $engine->protectSubjectField('people', 'tax_id', $row, 'ABCDE1234F', $subject, $org);
+        $erasure->setRetention($subject, 'AML record keeping', self::actor(), $org, 'php-kyc-c', '2031-12-31');
+
+        $one = $erasure->requestErasure($subject, 'php-contact-c', 'PHP-DSR-1', '2026-12-31', self::actor(), $org);
+        self::assertSame([['php-contact-c'], [], true], [$one['erased'], $one['deferred'], $one['completed']]);
+        self::assertNull($opens('email', $email));
+        self::assertSame('ABCDE1234F', $opens('tax_id', $taxId));
+
+        $every = $erasure->requestErasureAllLabels($subject, 'PHP-DSR-2', '2026-12-31', self::actor(), $org);
+        self::assertSame([], $every['erased']);
+        self::assertSame(
+            [['php-kyc-c', '2031-12-31', false]],
+            array_map(fn ($d) => [$d['key_label'], $d['until'], $d['legal_hold']], $every['deferred']),
+        );
+        self::assertFalse($every['completed']);
+
+        // The daily job (it serves every request in the database): nothing of this subject while
+        // the rule runs; the tax ID once it has ended.
+        $job = function (string $today) use ($erasure, $subject): array {
+            $mine = [];
+            for ($i = 0; $i < 50; $i++) {
+                $batch = $erasure->processDue($today, self::actor());
+                if ($batch === []) {
+                    return $mine;
+                }
+                $mine = [...$mine, ...array_values(array_filter($batch, fn ($e) => $e['data_subject_id'] === $subject))];
+            }
+            self::fail('processDue kept erasing');
+        };
+        self::assertSame([], $job('2031-12-30'));
+        self::assertSame('ABCDE1234F', $opens('tax_id', $taxId));
+        self::assertSame(
+            [[$every['request_id'], $org, 'php-kyc-c']],
+            array_map(fn ($e) => [$e['request_id'], $e['org_id'], $e['key_label']], $job('2032-01-01')),
+        );
+        self::assertNull($opens('tax_id', $taxId));
+
+        // Reinstated (say the person signs up again): new values, under a new key.
+        self::assertSame(1, $erasure->reinstate($subject, 'php-contact-c', self::actor(), $org));
+        $again = $engine->protectSubjectField('people', 'email', $row, 'b@example.com', $subject, $org);
+        self::assertSame('b@example.com', $opens('email', $again));
+        // A value from before the erasure stays refused. The value does not name its subject key,
+        // so it is checked against the new key and fails as signature_invalid.
+        self::assertNull($opens('email', $email, 'signature_invalid'));
+    }
+
     public function testAForkedProcessCannotUseTheParentsHandle(): void
     {
         if (!function_exists('pcntl_fork') || !function_exists('posix_kill')) {
