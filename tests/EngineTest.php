@@ -394,6 +394,12 @@ final class EngineTest extends TestCase
         // A day after the clock's date is refused unless the caller moves time forward on purpose:
         // it would erase the tax ID five years early.
         $this->assertReason('invalid_request', fn () => $erasure->processDue('2032-01-01', self::actor()));
+        // Only a real boolean allows a future day (a string "false" would otherwise become true).
+        $this->assertReason('invalid_request', fn () => $erasure->processDue('2032-01-01', self::actor(), 100, 'false'));
+        $this->assertReason(
+            'invalid_request',
+            fn () => $erasure->requestErasureAllLabels($subject, 'PHP-DSR-3', '2032-01-01', self::actor(), $org, 'yes'),
+        );
         $this->assertReason(
             'invalid_request',
             fn () => $erasure->requestErasureAllLabels($subject, 'PHP-DSR-3', '2032-01-01', self::actor(), $org),

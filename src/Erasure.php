@@ -167,6 +167,18 @@ final class Erasure extends Handle
      * A call to an "all" method with more arguments than it takes was meant for the narrow method
      * (an extra label or hold id): refused, as PHP would otherwise drop the extra argument.
      */
+    /**
+     * `$allowFutureDay` must be a real boolean: PHP would turn a string such as "false" into true in
+     * a file without strict types, and a stray extra argument would become the flag.
+     */
+    private static function futureDay(string $method, mixed $allow): bool
+    {
+        if (!is_bool($allow)) {
+            throw new PqcaException('invalid_request', "$method: allowFutureDay must be true or false");
+        }
+        return $allow;
+    }
+
     private static function noExtraArguments(string $method, int $given, int $max): void
     {
         if ($given > $max) {
@@ -207,10 +219,11 @@ final class Erasure extends Handle
         string $today,
         Actor $actor,
         ?string $orgId = null,
-        bool $allowFutureDay = false,
+        mixed $allowFutureDay = false,
     ): array {
         self::requireText('requestErasure', 'keyLabel', $keyLabel);
-        return $this->erasureRequest($dataSubjectId, $keyLabel, $requestRef, $today, $actor, $orgId, $allowFutureDay);
+        return $this->erasureRequest($dataSubjectId, $keyLabel, $requestRef, $today, $actor, $orgId,
+            self::futureDay('requestErasure', $allowFutureDay));
     }
 
     /**
@@ -224,10 +237,11 @@ final class Erasure extends Handle
         string $today,
         Actor $actor,
         ?string $orgId = null,
-        bool $allowFutureDay = false,
+        mixed $allowFutureDay = false,
     ): array {
         self::noExtraArguments('requestErasureAllLabels', func_num_args(), 6);
-        return $this->erasureRequest($dataSubjectId, null, $requestRef, $today, $actor, $orgId, $allowFutureDay);
+        return $this->erasureRequest($dataSubjectId, null, $requestRef, $today, $actor, $orgId,
+            self::futureDay('requestErasureAllLabels', $allowFutureDay));
     }
 
     /** @return array<string, mixed> */
@@ -267,8 +281,9 @@ final class Erasure extends Handle
      *
      * @return list<array<string, mixed>>
      */
-    public function processDue(string $today, Actor $actor, int $limit = 100, bool $allowFutureDay = false): array
+    public function processDue(string $today, Actor $actor, int $limit = 100, mixed $allowFutureDay = false): array
     {
+        $allowFutureDay = self::futureDay('processDue', $allowFutureDay);
         $request = ['today' => $today, 'limit' => $limit, 'actor' => $actor];
         if ($allowFutureDay) {
             $request['allow_future_day'] = true;
