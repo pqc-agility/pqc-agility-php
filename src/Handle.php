@@ -146,6 +146,27 @@ abstract class Handle
         return ['state' => $this->handle !== null ? 'open' : 'closed'];
     }
 
+    /**
+     * The coverage rule of a checkpoint verification, as request fields: `min_checkpoints`
+     * distinct checkpoints, and `min_covered_events` events covered by the newest one.
+     *
+     * @return array<string, int>
+     */
+    final protected static function coverageRule(?int $minCheckpoints, ?int $minCoveredEvents): array
+    {
+        $rule = [];
+        foreach (['min_checkpoints' => $minCheckpoints, 'min_covered_events' => $minCoveredEvents] as $name => $value) {
+            if ($value === null) {
+                continue;
+            }
+            if ($value < 0) {
+                throw new PqcaException('invalid_request', "$name is a non-negative integer");
+            }
+            $rule[$name] = $value;
+        }
+        return $rule;
+    }
+
     final protected static function b64(#[\SensitiveParameter] string $bytes): string
     {
         return base64_encode($bytes);

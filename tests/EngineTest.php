@@ -40,8 +40,40 @@ final class EngineTest extends TestCase
             self::assertSame($key['signer_key_id'], $cp['signer_key_id']);
             self::assertContains($cp, $admin->checkpoints());
             self::assertGreaterThanOrEqual(2, $admin->verifyAuditChainWith([$cp]));
-            $forged = ['event_count' => (string) ((int) $cp['event_count'] + 1)] + $cp;
+            // The whole report: what the checkpoints covered, and the stored ones without a copy.
+            $others = array_values(array_filter(
+                array_map(fn (array $c): string => $c['checkpoint_id'], $admin->checkpoints()),
+                fn (string $id): bool => $id !== $cp['checkpoint_id'],
+            ));
+            $audit = $admin->verifyAuditChainReport([$cp], minCheckpoints: 1);
+            self::assertSame([
+                'events' => $audit['events'],
+                'checkpoints_checked' => 1,
+                'checkpoint_covered_events' => $cp['event_count'],
+                'checkpoints_skipped' => [],
+                'stored_not_in_copies' => $others,
+            ], $audit);
+            self::assertGreaterThanOrEqual($cp['event_count'], $audit['events']);
+            self::assertIsInt($cp['event_count']); // integers in the JSON form (0.2.0)
+            self::assertNotEmpty($cp['last_event_id']);
+            $forged = ['event_count' => $cp['event_count'] + 1] + $cp;
             $this->expectThrowsPqca(fn () => $admin->verifyAuditChainWith([$forged]));
+            // The coverage rule: the checkpoint covers its events, not more.
+            self::assertGreaterThanOrEqual(
+                2,
+                $admin->verifyAuditChainWith([$cp], minCheckpoints: 1, minCoveredEvents: $cp['event_count']),
+            );
+            $this->assertReason('store_data_invalid', fn () => $admin->verifyAuditChainWith([$cp], minCheckpoints: 2));
+            $this->assertReason(
+                'store_data_invalid',
+                fn () => $admin->verifyAuditChainWith([$cp], minCoveredEvents: $cp['event_count'] + 1),
+            );
+            $this->assertReason('invalid_request', fn () => $admin->verifyAuditChainWith([$cp], minCheckpoints: -1));
+            // The field name before 0.2.0 is refused.
+            $old = $cp;
+            unset($old['last_event_id']);
+            $old['last_audit_event_id'] = $cp['last_event_id'];
+            $this->assertReason('invalid_request', fn () => $admin->verifyAuditChainWith([$old]));
             $writer = new Provisioning(self::config('PQCA_PHP_PROV', audit_checkpoints: $signed));
             $this->expectThrowsPqca(fn () => $writer->writeCheckpoint());
             // The same signer serves the erasure event chain, under the erasure operator's role.
@@ -50,25 +82,56 @@ final class EngineTest extends TestCase
             $report = $erasure->verifyEventChain();
             $ecp = $erasure->writeErasureCheckpoint();
             self::assertSame('data_subject_erasure_events', $ecp['chain_name']);
-            self::assertSame((string) $report['events'], $ecp['event_count']);
+            self::assertSame($report['events'], $ecp['event_count']);
             self::assertContains($ecp, $erasure->erasureCheckpoints());
             // Stored checkpoints too: those of other runs in a shared database are under keys not
             // trusted here, and are refused.
             $stored = $erasure->erasureCheckpoints();
             $ours = array_filter($stored, fn (array $c): bool => $c['signer_key_id'] === $key['signer_key_id']);
+            $covered = fn (int $checked): array => $report + [
+                'checkpoints_checked' => $checked,
+                'checkpoint_covered_events' => $report['events'],
+                'checkpoints_skipped' => [],
+            ];
             if (count($ours) === count($stored)) {
                 self::assertSame(
-                    $report + ['checkpoints_checked' => count($stored)], // the kept copy and its row are one
+                    $covered(count($stored)), // the kept copy and its row are one
                     $erasure->verifyEventChainWithCheckpoints([$ecp], includeStored: true, previous: $report),
                 );
             } else {
                 $this->expectThrowsPqca(fn () => $erasure->verifyEventChainWithCheckpoints([$ecp], includeStored: true));
             }
+            // Copies without the stored rows: the report names the stored checkpoints not among them.
+            $missing = array_values(array_filter(
+                array_map(fn (array $c): string => $c['checkpoint_id'], $stored),
+                fn (string $id): bool => $id !== $ecp['checkpoint_id'],
+            ));
             self::assertSame(
-                $report + ['checkpoints_checked' => 1],
+                $covered(1) + ['stored_not_in_copies' => $missing],
                 $erasure->verifyEventChainWithCheckpoints([$ecp], previous: $report),
             );
-            $past = ['event_count' => (string) ($report['events'] + 1)] + $ecp;
+            $this->assertReason(
+                'store_data_invalid',
+                fn () => $erasure->verifyEventChainWithCheckpoints([$ecp], minCheckpoints: 2),
+            );
+            // The replay checks the chain against the checkpoints first, with the same rule.
+            $since = (int) (microtime(true) * 1_000_000) - 60_000_000;
+            $replayed = $erasure->replayErasureEvents(
+                $since,
+                self::actor(),
+                checkpoints: [$ecp],
+                includeStored: false,
+                minCheckpoints: 1,
+            );
+            self::assertSame(['keys_deleted', 'hold_changes'], array_keys($replayed));
+            $this->assertReason('store_data_invalid', fn () => $erasure->replayErasureEvents(
+                $since,
+                self::actor(),
+                checkpoints: [$ecp],
+                includeStored: false,
+                minCheckpoints: 2,
+            ));
+            $past = ['event_count' => $report['events'] + 1] + $ecp;
             $this->expectThrowsPqca(fn () => $erasure->verifyEventChainWithCheckpoints([$past]));
             $this->expectThrowsPqca(fn () => $erasure->verifyEventChainWithCheckpoints($ecp));
             $this->expectThrowsPqca(fn () => $erasure->verifyEventChainWithCheckpoints([$ecp], previous: []));

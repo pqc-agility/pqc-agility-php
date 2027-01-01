@@ -337,16 +337,49 @@ final class Provisioning extends Handle
      * rebuilt chain, or removed events, throw.
      *
      * Pass the copies kept outside the database; `$includeStored` also checks the rows in
-     * `audit_checkpoints`.
+     * `audit_checkpoints`. `$minCheckpoints` (distinct checkpoints checked) and
+     * `$minCoveredEvents` (events covered by the newest one) throw unless that much was checked.
      *
      * @param list<array<string, mixed>> $checkpoints
      */
-    public function verifyAuditChainWith(array $checkpoints, bool $includeStored = false): int
-    {
-        return (int) $this->call('verify_audit_chain', [
+    public function verifyAuditChainWith(
+        array $checkpoints,
+        bool $includeStored = false,
+        ?int $minCheckpoints = null,
+        ?int $minCoveredEvents = null,
+    ): int {
+        return $this->verifyAuditChainReport($checkpoints, $includeStored, $minCheckpoints, $minCoveredEvents)['events'];
+    }
+
+    /**
+     * `verifyAuditChainWith`, returning the whole report: `events`, `checkpoints_checked`
+     * (distinct checkpoints), `checkpoint_covered_events` (events covered by the newest one),
+     * `checkpoints_skipped` (ids signed by a disabled key) and, when copies were given without
+     * `$includeStored`, `stored_not_in_copies` (stored checkpoint ids missing from the copies).
+     *
+     * @param list<array<string, mixed>> $checkpoints
+     * @return array{events: int, checkpoints_checked: int, checkpoint_covered_events: int, checkpoints_skipped: list<string>, stored_not_in_copies?: list<string>}
+     */
+    public function verifyAuditChainReport(
+        array $checkpoints,
+        bool $includeStored = false,
+        ?int $minCheckpoints = null,
+        ?int $minCoveredEvents = null,
+    ): array {
+        $r = $this->call('verify_audit_chain', [
             'checkpoints' => array_values($checkpoints),
             'include_stored' => $includeStored,
-        ])['events'];
+        ] + self::coverageRule($minCheckpoints, $minCoveredEvents));
+        $report = [
+            'events' => (int) $r['events'],
+            'checkpoints_checked' => (int) $r['checkpoints_checked'],
+            'checkpoint_covered_events' => (int) $r['checkpoint_covered_events'],
+            'checkpoints_skipped' => array_values($r['checkpoints_skipped'] ?? []),
+        ];
+        if (array_key_exists('stored_not_in_copies', $r)) {
+            $report['stored_not_in_copies'] = array_values($r['stored_not_in_copies']);
+        }
+        return $report;
     }
 
     /**

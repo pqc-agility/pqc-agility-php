@@ -389,20 +389,26 @@ final class Erasure extends Handle
 
     /**
      * `verifyEventChain` (with `$previous`: `verifyEventChainWith`), and also checks the chain
-     * against signed checkpoints under the `audit_checkpoints.trusted_keys` of the configuration:
+     * against signed checkpoints under `erasure_checkpoints.trusted_keys` (`audit_checkpoints.trusted_keys` without that section):
      * pass the copies kept outside the database; `$includeStored` also checks the rows in
      * `data_subject_erasure_checkpoints`. A rebuilt chain, removed events, an unknown key, a
-     * checkpoint of the audit chain, or one past the end of the chain throw. Returns the
-     * `verifyEventChain` result plus `checkpoints_checked`.
+     * checkpoint of the audit chain, or one past the end of the chain throw; so does a check
+     * short of `$minCheckpoints` (distinct checkpoints) or `$minCoveredEvents` (events covered by
+     * the newest one). Returns the `verifyEventChain` result plus `checkpoints_checked`,
+     * `checkpoint_covered_events`, `checkpoints_skipped` (ids signed by a disabled key) and, when
+     * copies were given without `$includeStored`, `stored_not_in_copies` (stored checkpoint ids
+     * missing from the copies).
      *
      * @param list<array<string, mixed>> $checkpoints
      * @param array{events: int, last_row_hash: string}|null $previous
-     * @return array{events: int, unchained_before_upgrade: int, last_row_hash: string, last_erasure_event_id: ?string, checkpoints_checked: int}
+     * @return array{events: int, unchained_before_upgrade: int, last_row_hash: string, last_erasure_event_id: ?string, checkpoints_checked: int, checkpoint_covered_events: int, checkpoints_skipped: list<string>, stored_not_in_copies?: list<string>}
      */
     public function verifyEventChainWithCheckpoints(
         array $checkpoints,
         bool $includeStored = false,
         ?array $previous = null,
+        ?int $minCheckpoints = null,
+        ?int $minCoveredEvents = null,
     ): array {
         if (!array_is_list($checkpoints)) {
             throw new PqcaException(
@@ -410,7 +416,8 @@ final class Erasure extends Handle
                 'verifyEventChainWithCheckpoints needs a list of checkpoints (empty only with includeStored; the chain alone is verifyEventChain)',
             );
         }
-        $request = ['checkpoints' => $checkpoints, 'include_stored' => $includeStored];
+        $request = ['checkpoints' => $checkpoints, 'include_stored' => $includeStored]
+            + self::coverageRule($minCheckpoints, $minCoveredEvents);
         if ($previous !== null) {
             if (!isset($previous['events'], $previous['last_row_hash'])) {
                 throw new PqcaException(
@@ -425,8 +432,8 @@ final class Erasure extends Handle
     }
 
     /**
-     * Writes a signed checkpoint of the erasure event chain with `audit_checkpoints.signer` (one
-     * signer serves both chains; erasure operator credential). Keep the returned record outside
+     * Writes a signed checkpoint of the erasure event chain with `erasure_checkpoints.signer`
+     * (`audit_checkpoints.signer` without that section; erasure operator credential). Keep the returned record outside
      * the database too: a write-once bucket, a ticket, or a log service.
      *
      * @return array<string, mixed>
@@ -448,7 +455,7 @@ final class Erasure extends Handle
 
     /**
      * @param array<string, mixed> $request
-     * @return array{events: int, unchained_before_upgrade: int, last_row_hash: string, last_erasure_event_id: ?string, checkpoints_checked?: int}
+     * @return array{events: int, unchained_before_upgrade: int, last_row_hash: string, last_erasure_event_id: ?string, checkpoints_checked?: int, checkpoint_covered_events?: int, checkpoints_skipped?: list<string>, stored_not_in_copies?: list<string>}
      */
     private function eventChain(array $request): array
     {
@@ -461,6 +468,11 @@ final class Erasure extends Handle
         ];
         if (array_key_exists('checkpoints', $request)) {
             $report['checkpoints_checked'] = (int) $r['checkpoints_checked'];
+            $report['checkpoint_covered_events'] = (int) $r['checkpoint_covered_events'];
+            $report['checkpoints_skipped'] = array_values($r['checkpoints_skipped'] ?? []);
+            if (array_key_exists('stored_not_in_copies', $r)) {
+                $report['stored_not_in_copies'] = array_values($r['stored_not_in_copies']);
+            }
         }
         return $report;
     }
@@ -473,11 +485,35 @@ final class Erasure extends Handle
      * subject whose keys changed gets a `replayed` event recorded under `$actor`. Safe to repeat.
      * Returns `keys_deleted` and `hold_changes`.
      *
+     * With trusted keys under `erasure_checkpoints.trusted_keys` (`audit_checkpoints.trusted_keys` without that section), the chain is also
+     * checked against the stored checkpoints first (without trusted keys, the hash chain alone,
+     * and a `$minCheckpoints` of 1 or more then throws); `$checkpoints` adds copies kept outside the database,
+     * `$includeStored` (default: true when keys are trusted) says whether the stored ones count,
+     * and `$minCheckpoints` / `$minCoveredEvents` throw unless that much was checked.
+     *
+     * @param list<array<string, mixed>>|null $checkpoints
      * @return array{keys_deleted: int, hold_changes: int}
      */
-    public function replayErasureEvents(int $sinceDatetimeEpoch, Actor $actor): array
-    {
-        $r = $this->call('replay_erasure_events', ['since_datetime_epoch' => $sinceDatetimeEpoch, 'actor' => $actor]);
+    public function replayErasureEvents(
+        int $sinceDatetimeEpoch,
+        Actor $actor,
+        ?array $checkpoints = null,
+        ?bool $includeStored = null,
+        ?int $minCheckpoints = null,
+        ?int $minCoveredEvents = null,
+    ): array {
+        $request = ['since_datetime_epoch' => $sinceDatetimeEpoch, 'actor' => $actor]
+            + self::coverageRule($minCheckpoints, $minCoveredEvents);
+        if ($checkpoints !== null) {
+            if (!array_is_list($checkpoints)) {
+                throw new PqcaException('invalid_request', '$checkpoints is a list of checkpoints');
+            }
+            $request['checkpoints'] = $checkpoints;
+        }
+        if ($includeStored !== null) {
+            $request['include_stored'] = $includeStored;
+        }
+        $r = $this->call('replay_erasure_events', $request);
         return ['keys_deleted' => (int) $r['keys_deleted'], 'hold_changes' => (int) $r['hold_changes']];
     }
 }
