@@ -62,7 +62,9 @@ $opens = function (string $column, array $value) use ($engine, $customer): strin
     }
 };
 
-$erasure = new Erasure(withDatabase($config, 'PQCA_ERASE'));
+// This example moves time forward to 2032, so its erasure service allows simulated dates. Never
+// set allow_simulated_dates where erasure runs on real data.
+$erasure = new Erasure(['erasure' => ['allow_simulated_dates' => true]] + withDatabase($config, 'PQCA_ERASE'));
 
 // ---- A legal hold keeps everything; released, erasure can go ahead
 $hold = $erasure->setLegalHold($customer, 'Litigation hold LH-12', $actor('LH-12'), orgId: $org);
@@ -88,7 +90,7 @@ if (!str_starts_with($opens('newsletter_email', $email), 'refused')) {
 }
 echo 'tax ID: ', $opens('tax_id', $taxId), "\n";
 
-// In production, a daily job runs processDueToday(...) (today's date in erasure.time_zone) over
+// In production, a daily job runs processDueToday(...) (today's date in the library's time_zone) over
 // every pending request and reports the labels it erased, so the application can clear their blind
 // indexes. A shared database may hold other pending requests, so this example processes only its
 // own: the same request again, dated the first day after the retention ends, returns the existing

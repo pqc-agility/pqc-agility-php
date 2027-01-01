@@ -458,10 +458,10 @@ final class Engine extends Handle
     }
 
     /**
-     * Failures since the engine opened: since_ms, failures, by_reason and by_operation. Read
+     * Failures since the engine opened: since_datetime_epoch (microseconds), failures, by_reason and by_operation. Read
      * them on your own schedule and export them to your monitoring.
      *
-     * @return array{since_ms: int, failures: int, by_reason: array<string, int>, by_operation: array<string, int>}
+     * @return array{since_datetime_epoch: int, failures: int, by_reason: array<string, int>, by_operation: array<string, int>}
      */
     public function securityCounts(): array
     {

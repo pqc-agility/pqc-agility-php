@@ -93,7 +93,7 @@ final class EngineTest extends TestCase
     {
         self::roleEnv('PQCA_PHP_ERA', 'pqca_erase', 'erase-test-only');
         $erasure = new Erasure(self::config('PQCA_PHP_ERA'));
-        $since = (int) (microtime(true) * 1000);
+        $since = (int) (microtime(true) * 1_000_000); // microseconds
         $subject = self::uuid7();
         $erasure->setRetention($subject, 'php-chain', self::actor(), until: '2030-01-01');
         // Two holds on one subject: each has its own record; releasing one leaves the other.
@@ -136,8 +136,8 @@ final class EngineTest extends TestCase
         // Replay checks the chain first; the counts cover the whole database.
         $replay = $erasure->replayErasureEvents($since, self::actor());
         $this->assertSame(['keys_deleted', 'hold_changes'], array_keys($replay));
-        // A time in seconds, or in the future, is refused.
-        foreach ([intdiv($since, 1000), $since + 3_600_000] as $bad) {
+        // A time in milliseconds (as before 0.2.0), or in the future, is refused.
+        foreach ([intdiv($since, 1000), $since + 3_600_000_000] as $bad) {
             try {
                 $erasure->replayErasureEvents($bad, self::actor());
                 self::fail('expected invalid_request');
@@ -380,10 +380,21 @@ final class EngineTest extends TestCase
 
         // The daily job (it serves every request in the database): nothing of this subject while
         // the rule runs; the tax ID once it has ended.
-        $job = function (string $today) use ($erasure, $subject): array {
+        // A simulated date needs erasure.allow_simulated_dates (tests only), a boolean.
+        $e = $this->assertReason(
+            'invalid_request',
+            fn () => $erasure->processDue('2032-01-01', self::actor(), simulateFutureDate: true),
+        );
+        self::assertStringContainsString('erasure.allow_simulated_dates', $e->getMessage());
+        $this->assertReason(
+            'invalid_config',
+            fn () => new Erasure(self::config('PQCA_PHP_ERA', erasure: ['allow_simulated_dates' => 'true'])),
+        );
+        $simulated = new Erasure(self::config('PQCA_PHP_ERA', erasure: ['allow_simulated_dates' => true]));
+        $job = function (string $today) use ($simulated, $subject): array {
             $mine = [];
             for ($i = 0; $i < 50; $i++) {
-                $batch = $erasure->processDue($today, self::actor(), simulateFutureDate: true);
+                $batch = $simulated->processDue($today, self::actor(), simulateFutureDate: true);
                 if ($batch === []) {
                     return $mine;
                 }
@@ -406,14 +417,14 @@ final class EngineTest extends TestCase
         );
         self::assertSame('ABCDE1234F', $opens('tax_id', $taxId));
 
-        // Today in the erasure time zone (none configured: the UTC date), and the job without a
+        // Today in the library's time zone (none configured: the UTC date), and the job without a
         // date. A named zone (UTC+14 here) moves today and makes the refusal exact; an
         // abbreviation is refused when the service starts.
         $day = fn (int $offset): string => gmdate('Y-m-d', time() + 86400 * $offset);
         self::assertContains($erasure->today(), [$day(0), $day(-1)]);
         self::assertNull($erasure->timeZone());
         self::assertIsArray($erasure->processDueToday(self::actor(), 1));
-        $zoned = new Erasure(self::config('PQCA_PHP_ERA', erasure: ['time_zone' => 'Pacific/Kiritimati']));
+        $zoned = new Erasure(self::config('PQCA_PHP_ERA', time_zone: 'Pacific/Kiritimati'));
         self::assertSame('Pacific/Kiritimati', $zoned->timeZone());
         $local = $zoned->today();
         self::assertContains($local, [$day(0), $day(1), $day(-1)]);
@@ -423,10 +434,15 @@ final class EngineTest extends TestCase
         foreach (['IST', '+05:30', 'asia/kolkata'] as $zone) {
             $e = $this->assertReason(
                 'invalid_config',
-                fn () => new Erasure(self::config('PQCA_PHP_ERA', erasure: ['time_zone' => $zone])),
+                fn () => new Erasure(self::config('PQCA_PHP_ERA', time_zone: $zone)),
             );
-            self::assertStringContainsString('erasure.time_zone', $e->getMessage());
+            self::assertStringContainsString('time_zone: ', $e->getMessage());
         }
+        // The 0.1.0 place of the setting is refused, not ignored.
+        $this->assertReason(
+            'invalid_config',
+            fn () => new Erasure(self::config('PQCA_PHP_ERA', erasure: ['time_zone' => 'Asia/Kolkata'])),
+        );
         self::assertSame([], $job('2031-12-30'));
         self::assertSame('ABCDE1234F', $opens('tax_id', $taxId));
         self::assertSame(

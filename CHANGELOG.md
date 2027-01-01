@@ -8,6 +8,26 @@ says what to check when you update. Changes in the Rust core itself are in its
 
 ## [Unreleased]
 
+0.2.0 starts afresh: every time in the database and in messages is in microseconds, and it needs
+a new database created from the 0.2.0 schema; there is no upgrade from 0.1.0. See the Rust core's
+[changelog](https://github.com/pqc-agility/pqc-agility-rust/blob/main/CHANGELOG.md) for the
+fresh-start notes. Run one version of the library against one database.
+
+### Changed
+
+- `replayErasureEvents($sinceDatetimeEpoch, $actor)`: the time is in microseconds since the Unix
+  epoch (was `$sinceEpochMs`, milliseconds). A time in milliseconds is refused.
+- `Core::openWire($keysId, $envelope, $receiverOrgId, $channel, $nowDatetimeEpoch, $windowSeconds, ...)`:
+  now in microseconds, the window in seconds (was `$nowEpochMs` and `$windowMs`). A message
+  header carries `sent_datetime_epoch` in microseconds (was `timestamp_epoch_ms`).
+- `Engine::securityCounts()` returns `since_datetime_epoch` in microseconds (was `since_ms`).
+- The time zone is one setting for the library: top-level `time_zone` (was `erasure.time_zone`,
+  which is now refused). `Erasure::timeZone()` and `Erasure::today()` read it.
+- `simulateFutureDate: true` is refused unless the configuration sets
+  `'erasure' => ['allow_simulated_dates' => true]`. Set it only in tests that move time forward.
+- Opening an engine, provisioning or erasure service refuses a database that was not created
+  from the 0.2.0 schema, with a message saying so.
+
 ## [0.1.0-beta.15] - 2027-01-01
 
 The last 0.1.0 release. Users of 0.1.0-beta.14 and earlier should upgrade: erasure no longer

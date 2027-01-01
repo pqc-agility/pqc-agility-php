@@ -27,7 +27,7 @@ final class Erasure extends Handle
      * $decision = $erasure->requestErasureAllLabels($customerId, 'DSR-2026-001', '2026-12-22', $operator,
      *     orgId: $orgId);
      * print_r($decision['erased']);
-     * $erased = $erasure->processDueToday($operator); // the daily job: today, in erasure.time_zone
+     * $erased = $erasure->processDueToday($operator); // the daily job: today, in the library's time_zone
      * ```
      *
      * Guide: https://pqcagility.dev/docs/guides/erasure/
@@ -206,7 +206,7 @@ final class Erasure extends Handle
      * `completed`.
      *
      * `$today` is today's date ({@see today()}): a later day is refused (`invalid_request`), as it
-     * would erase data before its retention ends; exactly with `erasure.time_zone`, and with one day
+     * would erase data before its retention ends; exactly with `time_zone`, and with one day
      * of tolerance without it (today is then the UTC date). `$simulateFutureDate` is only for tests that
      * move time forward.
      *
@@ -292,7 +292,7 @@ final class Erasure extends Handle
     }
 
     /**
-     * {@see processDue()} for today's date in the configured erasure time zone (`erasure.time_zone`,
+     * {@see processDue()} for today's date in the library's time zone (`time_zone`,
      * UTC without one): what a daily job calls, so it never passes a date.
      *
      * @return list<array<string, mixed>>
@@ -303,7 +303,7 @@ final class Erasure extends Handle
     }
 
     /**
-     * Today's date (`YYYY-MM-DD`) in the configured erasure time zone (`erasure.time_zone`, an IANA
+     * Today's date (`YYYY-MM-DD`) in the library's time zone (`time_zone`, an IANA
      * name such as `Asia/Kolkata`; UTC without one): the date for {@see requestErasure()} and
      * retention rules.
      */
@@ -312,7 +312,7 @@ final class Erasure extends Handle
         return (string) $this->call('today')['today'];
     }
 
-    /** The configured erasure time zone (`erasure.time_zone`), or null. */
+    /** The library's time zone (configuration `time_zone`), or null. */
     public function timeZone(): ?string
     {
         $zone = $this->call('today')['time_zone'];
@@ -466,8 +466,8 @@ final class Erasure extends Handle
     }
 
     /**
-     * After a restore of the subject keys from a backup taken at `$sinceEpochMs` (milliseconds
-     * since the Unix epoch, not later than now): verifies the event chain first (throws if it
+     * After a restore of the subject keys from a backup taken at `$sinceDatetimeEpoch`
+     * (microseconds since the Unix epoch, not later than now): verifies the event chain first (throws if it
      * fails), then deletes again every key erased since (a key created after its erasure is kept)
      * and every key with a tombstone, and sets legal holds again from the hold records. Each data
      * subject whose keys changed gets a `replayed` event recorded under `$actor`. Safe to repeat.
@@ -475,9 +475,9 @@ final class Erasure extends Handle
      *
      * @return array{keys_deleted: int, hold_changes: int}
      */
-    public function replayErasureEvents(int $sinceEpochMs, Actor $actor): array
+    public function replayErasureEvents(int $sinceDatetimeEpoch, Actor $actor): array
     {
-        $r = $this->call('replay_erasure_events', ['since_epoch_ms' => $sinceEpochMs, 'actor' => $actor]);
+        $r = $this->call('replay_erasure_events', ['since_datetime_epoch' => $sinceDatetimeEpoch, 'actor' => $actor]);
         return ['keys_deleted' => (int) $r['keys_deleted'], 'hold_changes' => (int) $r['hold_changes']];
     }
 }

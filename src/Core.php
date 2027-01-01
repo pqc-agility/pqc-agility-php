@@ -329,8 +329,8 @@ final class Core extends Handle
     }
 
     /**
-     * Opens an envelope. Record `message_id` or `sequence` in the replay store only after this
-     * returns.
+     * Opens an envelope (`$nowDatetimeEpoch` in microseconds since the Unix epoch, `$windowSeconds`
+     * in seconds). Record `message_id` or `sequence` in the replay store only after this returns.
      *
      * @return array<string, mixed>
      */
@@ -339,15 +339,16 @@ final class Core extends Handle
         string $envelope,
         string $receiverOrgId,
         string $channel,
-        int $nowEpochMs,
-        int $windowMs,
+        int $nowDatetimeEpoch,
+        int $windowSeconds,
         bool $messageIdSeen = false,
         ?int $lastSequence = null,
         ?string $endpoint = null,
     ): array {
         $r = $this->call('open_wire', [
             'keys_id' => $keysId, 'envelope' => $envelope, 'receiver_org_id' => $receiverOrgId,
-            'channel' => $channel, 'now_epoch_ms' => (string) $nowEpochMs, 'window_ms' => (string) $windowMs,
+            'channel' => $channel, 'now_datetime_epoch' => (string) $nowDatetimeEpoch,
+            'window_seconds' => (string) $windowSeconds,
             'message_id_seen' => $messageIdSeen,
             'last_sequence' => $lastSequence === null ? null : (string) $lastSequence,
             'endpoint' => $endpoint,

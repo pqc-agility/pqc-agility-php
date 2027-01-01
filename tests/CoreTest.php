@@ -96,16 +96,16 @@ final class CoreTest extends TestCase
             'public_key_b64' => base64_encode($kem['public'])];
         $out = $this->core->importWireKeys($signer + ['secret_b64' => base64_encode($ds['secret'])], $recipient);
         $in = $this->core->importWireKeys($signer, $recipient + ['private_key_b64' => base64_encode($kem['secret'])]);
-        $now = (int) (microtime(true) * 1000);
+        $now = (int) (microtime(true) * 1_000_000); // microseconds
         $payload = '{"amount":"10.00"}';
         $envelope = $this->core->sealWire($out, [
             'channel' => 'b2b', 'sender_org_id' => $sender, 'receiver_org_id' => $receiver,
             'signer_key_label' => 'pay-sign', 'signer_key_version' => 1,
             'recipient_key_label' => 'pay-in', 'recipient_key_version' => 1,
-            'message_id' => self::uuid7(), 'endpoint' => 'POST /v1/payments', 'timestamp_epoch_ms' => $now,
+            'message_id' => self::uuid7(), 'endpoint' => 'POST /v1/payments', 'sent_datetime_epoch' => $now,
         ], $payload);
         self::assertSame('pay-sign', $this->core->parseWire($envelope)['signer_key_label']);
-        $opened = $this->core->openWire($in, $envelope, $receiver, 'b2b', $now, 300_000, endpoint: 'POST /v1/payments');
+        $opened = $this->core->openWire($in, $envelope, $receiver, 'b2b', $now, 300, endpoint: 'POST /v1/payments');
         self::assertSame($payload, $opened['payload']);
         $this->assertReason('replay_detected', fn () => $this->core->openWire(
             $in,
@@ -113,7 +113,7 @@ final class CoreTest extends TestCase
             $receiver,
             'b2b',
             $now,
-            300_000,
+            300,
             messageIdSeen: true,
         ));
     }
