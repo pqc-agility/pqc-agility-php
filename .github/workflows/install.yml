@@ -6,7 +6,7 @@ name: install
 on:
   push:
     branches: [main]
-    paths: [native.json, bin/**, src/**, composer.json, .gitattributes, .github/workflows/install.yml]
+    paths: [native.json, bin/**, src/**, composer.json, .gitattributes, tests/install.sh, .github/workflows/install.yml]
   workflow_dispatch:
 
 permissions:
