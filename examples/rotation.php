@@ -60,7 +60,7 @@ $db = connect('PQCA_DB');
 $insert = $db->prepare(
     'INSERT INTO app_service_example.customers_example (customer_id, org_id, display_name, email, email_ds, '
     . 'email_bi, key_label, key_version, created_datetime, created_datetime_epoch) '
-    . 'VALUES (?, ?, ?, ?, ?, ?, ?, ?, now() AT TIME ZONE \'UTC\', CAST(EXTRACT(EPOCH FROM now()) * 1000 AS bigint))'
+    . 'VALUES (?, ?, ?, ?, ?, ?, ?, ?, now() AT TIME ZONE \'UTC\', CAST(EXTRACT(EPOCH FROM now()) * 1000000 AS bigint))'
 );
 $customers = [];
 foreach (['alice@example.com', 'bob@example.com', 'chen@example.com', 'dana@example.com', 'eve@example.com'] as $i => $email) {
