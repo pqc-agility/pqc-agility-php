@@ -10,7 +10,7 @@ This package implements the [PQC Agility specification](https://github.com/pqc-a
 ## Install
 
 ```bash
-composer require pqc-agility/pqc-agility:^0.1@beta
+composer require pqc-agility/pqc-agility:^0.2@beta
 vendor/bin/pqca-install
 ```
 

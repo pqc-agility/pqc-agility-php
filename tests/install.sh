@@ -9,7 +9,7 @@ version=$(sed -n 's/.*"release": "v\(.*\)".*/\1/p' ../package/native.json)
 cat > composer.json <<J
 {
     "repositories": [{"type": "path", "url": "../package", "options": {"symlink": false, "versions": {"pqc-agility/pqc-agility": "$version"}}}, {"packagist.org": false}],
-    "require": {"pqc-agility/pqc-agility": "^0.1@beta"},
+    "require": {"pqc-agility/pqc-agility": "$version"},
     "scripts": {"post-install-cmd": "pqca-install", "post-update-cmd": "pqca-install"}
 }
 J
