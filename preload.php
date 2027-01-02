@@ -12,6 +12,6 @@
 
 declare(strict_types=1);
 
-foreach (['PqcaException', 'Actor', 'Library', 'Handle', 'FileSteps', 'Engine', 'Provisioning', 'Core'] as $class) {
+foreach (['PqcaException', 'Actor', 'Library', 'Handle', 'Backends', 'FileSteps', 'Engine', 'Provisioning', 'Core'] as $class) {
     require_once __DIR__ . "/src/{$class}.php";
 }

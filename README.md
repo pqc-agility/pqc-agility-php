@@ -57,6 +57,13 @@ The package needs a native library with C ABI 2 (0.1.0-beta.5 or later), or one 
 
 Failures throw `PqcaException`, with a stable `reason` code and no secrets.
 
+`Engine` and `Core` tell which provider runs each algorithm: `providers()` (for example
+`['ML-DSA-65' => 'aws-lc-rs', ...]`) and `backends()` (each registry algorithm: `core`, or `none`
+where the core does not serve it). PHP runs every algorithm in the Rust core; the settings
+`crypto.backend`, `crypto.provider_order` and `crypto.algorithm_backends` are checked with the
+same rules and messages as in the other languages, and a setting asking for a native backend is
+refused when the handle opens.
+
 ## Requirements
 
 - PHP 8.3 to 8.6, 64-bit, with the `ffi`, `json` and `zlib` extensions, and `openssl` for the download.

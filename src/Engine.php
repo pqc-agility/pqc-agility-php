@@ -7,6 +7,7 @@ namespace PqcAgility;
 /** The runtime engine of one service: the library's adapters read keys and policies. */
 final class Engine extends Handle
 {
+    use Backends;
     use FileSteps;
 
     protected const KIND = 'engine';

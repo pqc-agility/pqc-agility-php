@@ -278,6 +278,9 @@ final class EngineTest extends TestCase
         self::assertStringContainsString($org, json_encode($prov->exportCbom(includeTenants: true)));
 
         $engine = new Engine(self::config('PQCA_PHP_RT', service_name: $service));
+        // The engine runs everything in the core and names the core's providers.
+        self::assertSame('core', $engine->backends()['ML-DSA-65']);
+        self::assertSame(array_keys($engine->providers()), array_keys(array_filter($engine->backends(), fn ($b) => $b === 'core')));
         $row = self::uuid7();
         $stored = $engine->protectField('customers', 'email', [$row], 'Alice@Example.com', $org);
         self::assertSame('php-contact', $stored['key_label']);

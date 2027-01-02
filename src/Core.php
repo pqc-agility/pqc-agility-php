@@ -15,6 +15,7 @@ namespace PqcAgility;
  */
 final class Core extends Handle
 {
+    use Backends;
     use FileSteps;
 
     protected const KIND = 'core';
